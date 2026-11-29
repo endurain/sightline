@@ -395,6 +395,26 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   inert). Open: #20 forged requests, #28 transient/DB bloat, #29 URL values into
   CRM fields, #30 form-path id check, #31 pepper location, #32 PII in URLs,
   #33 consent, #34 formal review before a paying client.
+- **Roadmap ideas:** `docs/internal/ROADMAP.md` (agent API, coverage, trust,
+  data out, findings, privacy; priorities P1-P3) and
+  `docs/internal/COMPETITIVE_REVIEW.md` (HandL and LeadSource, incl. the HandL deep
+  review). `docs/internal/` is gitignored on purpose: the repo is public and these
+  hold strategy and unreported competitor bugs. They exist on the dev machine only.
+- **Tier 1 brief reconciliation** (`VANTAGE_TIER1_FIXES.md`, external doc set):
+  0.8.0 already covers most of it by different means. Still open from that brief:
+  exclude logged-in staff from capture; replace the hand-rolled bot list with the
+  maintained crawler-user-agents list (`includes/data/crawler-patterns.php` +
+  LICENSE generated 2026-11-29, NOT wired in yet); a payload size cap on /collect;
+  strip PII from stored UTMs and URLs (#32); the form-path UUID check (#30).
+  Kept deliberately different: `fbclid` = `facebook / social` (the brief says
+  paid_social, but fbclid is on organic clicks too).
+- **Open decision: the brief's bootstrap endpoint** (`/hello` minting a signed
+  anon_id and a rotating ingest token). 0.8.0 already gets cache safety and a
+  server-set cookie from /collect itself. Because /hello must be public, anyone can
+  fetch tokens and signed ids from it, so it adds little against forgery while
+  adding a request per visitor and a first-visit ordering problem. Recommendation:
+  don't build it. Note `VANTAGE_MESSAGING.md`'s caching FAQ is written for the
+  bootstrap design and should be reworded to the 0.8.0 design before publishing.
 - **Revisit list from Tier 1:** #16-#22 open (real-plugin and real-Safari checks,
   localStorage wipe, proxy IPs, forged requests, JS bots, non-Chrome Origin);
   #23-#27 documented limits.

@@ -14,3 +14,6 @@ vendor/
 # Local env
 .env
 *.log
+
+# Internal docs (strategy, competitor findings): local only, repo is public
+docs/internal/
