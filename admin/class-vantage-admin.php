@@ -23,6 +23,8 @@ class Vantage_Admin {
 		add_action( 'admin_post_vantage_seed', array( __CLASS__, 'handle_seed' ) );
 		add_action( 'admin_post_vantage_clear', array( __CLASS__, 'handle_clear' ) );
 		add_action( 'admin_post_vantage_save_iframe', array( __CLASS__, 'handle_save_iframe' ) );
+		add_action( 'admin_post_vantage_create_key', array( __CLASS__, 'handle_create_key' ) );
+		add_action( 'admin_post_vantage_revoke_key', array( __CLASS__, 'handle_revoke_key' ) );
 	}
 
 	const DASHBOARD_HOOK = 'toplevel_page_vantage';
@@ -197,6 +199,8 @@ class Vantage_Admin {
 					<code>vt_first_utm_source=test</code> (browser devtools &rarr; Elements).</li>
 			</ol>
 
+			<?php self::render_ai_access(); ?>
+
 			<h2>Demo data</h2>
 			<p style="max-width:640px">
 				Generate ~2,000 synthetic visitors with realistic multi-touch
@@ -215,6 +219,115 @@ class Vantage_Admin {
 			</form>
 		</div>
 		<?php
+	}
+
+	/** Settings section: API keys for the AI assistant endpoint. */
+	private static function render_ai_access() {
+		$new_key = get_transient( 'vantage_new_key_' . get_current_user_id() );
+		if ( $new_key ) {
+			delete_transient( 'vantage_new_key_' . get_current_user_id() );
+		}
+		$revoked = isset( $_GET['key_revoked'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		$keys    = Vantage_API_Keys::all();
+		$calls   = array_slice( Vantage_MCP::recent_calls(), 0, 10 );
+		$https   = is_ssl() || 0 === strpos( Vantage_MCP::url(), 'https://' );
+		?>
+		<h2 id="vantage-ai">AI assistant access</h2>
+		<p style="max-width:640px">
+			Let an AI assistant (Claude, ChatGPT, Cursor, or an automation tool) answer
+			questions about your attribution without logging in here. It connects to the
+			endpoint below with an API key. Assistants get read-only, aggregated reports:
+			never emails, form contents or anything that identifies a person.
+		</p>
+		<p><strong>Endpoint (MCP):</strong> <code><?php echo esc_html( Vantage_MCP::url() ); ?></code></p>
+		<?php if ( ! $https ) : ?>
+			<p class="description">This site isn't on HTTPS, so the endpoint only works on local or development sites.</p>
+		<?php endif; ?>
+
+		<?php if ( $new_key ) : ?>
+			<div class="notice notice-warning inline" style="max-width:640px">
+				<p><strong>Copy this key now. It won't be shown again.</strong></p>
+				<p><input type="text" readonly class="large-text code" value="<?php echo esc_attr( $new_key ); ?>" onclick="this.select()"></p>
+				<p>In your assistant's connector settings, use the endpoint above and send the key as
+					<code>Authorization: Bearer &lt;key&gt;</code>.</p>
+			</div>
+		<?php elseif ( $revoked ) : ?>
+			<div class="notice notice-success inline"><p>Key revoked. Assistants using it lose access immediately.</p></div>
+		<?php endif; ?>
+
+		<?php if ( $keys ) : ?>
+			<table class="widefat striped" style="max-width:760px">
+				<thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+				<tbody>
+				<?php foreach ( $keys as $k ) : ?>
+					<tr>
+						<td><?php echo esc_html( $k['name'] ); ?></td>
+						<td><code><?php echo esc_html( $k['prefix'] ); ?>&hellip;</code></td>
+						<td><?php echo esc_html( wp_date( get_option( 'date_format' ), strtotime( $k['created'] ) ) ); ?></td>
+						<td><?php echo esc_html( $k['last_used'] ? human_time_diff( strtotime( $k['last_used'] ) ) . ' ago' : 'Never' ); ?></td>
+						<td>
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" onsubmit="return confirm('Revoke this key? Assistants using it lose access.');">
+								<input type="hidden" name="action" value="vantage_revoke_key">
+								<input type="hidden" name="key_id" value="<?php echo esc_attr( $k['id'] ); ?>">
+								<?php wp_nonce_field( 'vantage_revoke_key' ); ?>
+								<button class="button button-link-delete">Revoke</button>
+							</form>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
+
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:12px">
+			<input type="hidden" name="action" value="vantage_create_key">
+			<?php wp_nonce_field( 'vantage_create_key' ); ?>
+			<label for="vantage_key_name">New key for</label>
+			<input type="text" id="vantage_key_name" name="key_name" placeholder="e.g. Claude desktop (Pat)" maxlength="80" required>
+			<button class="button">Create key</button>
+		</form>
+
+		<?php if ( $calls ) : ?>
+			<h3>Recent assistant requests</h3>
+			<table class="widefat striped" style="max-width:760px">
+				<thead><tr><th>When</th><th>Key</th><th>Report</th><th>Arguments</th></tr></thead>
+				<tbody>
+				<?php foreach ( $calls as $c ) : ?>
+					<tr>
+						<td><?php echo esc_html( human_time_diff( strtotime( $c['time'] ) ) . ' ago' ); ?></td>
+						<td><?php echo esc_html( $c['name'] ); ?></td>
+						<td><code><?php echo esc_html( $c['tool'] ); ?></code></td>
+						<td><?php if ( $c['args'] ) : ?><code><?php echo esc_html( wp_json_encode( $c['args'] ) ); ?></code><?php else : ?><span class="description">defaults</span><?php endif; ?></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
+		<?php
+	}
+
+	public static function handle_create_key() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.' );
+		}
+		check_admin_referer( 'vantage_create_key' );
+		$name = isset( $_POST['key_name'] ) ? sanitize_text_field( wp_unslash( $_POST['key_name'] ) ) : '';
+		$made = Vantage_API_Keys::create( $name );
+		// Shown once on the next page load; never put in a URL.
+		set_transient( 'vantage_new_key_' . get_current_user_id(), $made['key'], 5 * MINUTE_IN_SECONDS );
+		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings#vantage-ai' ) );
+		exit;
+	}
+
+	public static function handle_revoke_key() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.' );
+		}
+		check_admin_referer( 'vantage_revoke_key' );
+		$id = isset( $_POST['key_id'] ) ? sanitize_key( wp_unslash( $_POST['key_id'] ) ) : '';
+		Vantage_API_Keys::revoke( $id );
+		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings&key_revoked=1#vantage-ai' ) );
+		exit;
 	}
 
 	public static function handle_seed() {

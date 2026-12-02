@@ -16,11 +16,12 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 6 | Privacy, settings, retention, deletion | Not started | — |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
+| A1 | AI assistant endpoint (MCP server, API keys) | Done (0.9.0), v1: API keys | Yes: official MCP SDK client 29 checks, PHP 10, settings UI 10 (2026-12-02). Not yet tried from Claude/ChatGPT apps against a public HTTPS site (#38) |
 | P1 | No personal data in stored URLs / UTMs (#32) | Done (0.8.4) | Yes: privacy 34 checks (rules, /collect, forms, old-row scrub) + 16 browser checks (browser copy of the rules matches PHP; real visit clean in storage and DB) (2026-12-02) |
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.8.4
+## Current version: 0.9.0
 
 ## Decisions log
 
@@ -185,6 +186,26 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
   the filter kept (traffic only counts in-range touches). `reports/filters` lists
   the campaigns and channels on people active in range, with people counts, and
   ignores the active filters so every option stays listed.
+- **AI assistant endpoint** (0.9.0). An MCP server at `/wp-json/vantage/v1/mcp`
+  (`Vantage_MCP`) so a site owner's assistant can query Vantage without wp-admin.
+  - Transport: Streamable HTTP, stateless, JSON replies only (GET = 405, no
+    event stream); protocol versions 2025-03-26 / 2025-06-18 / 2025-11-25.
+    Hand-written (~440 lines) rather than a PHP SDK: no Composer dependency in a
+    WordPress plugin, and the stateless subset is small.
+  - Tools (read-only, annotated so): `describe_data`, `get_summary`,
+    `get_attribution`, `list_conversions` (max 50/page; no visitor id; page as a
+    path), `get_paths`, `get_traffic`, `get_dropoff`, `list_filters`. Same
+    arguments as the dashboard. Bad input comes back as a readable tool error.
+  - Auth: per-person API keys (`Vantage_API_Keys`): `vtk_` + 160 random bits,
+    only the SHA-256 stored, shown once (via a 5-minute per-user transient, never
+    a URL), revocable. Sent as `Authorization: Bearer`, or `X-Vantage-Key` where
+    the host strips Authorization. Never accepted in a URL.
+  - HTTPS required except on local/development sites (filter
+    `vantage_mcp_allow_http`); 60 calls per key per minute; last 200 calls logged
+    (key, tool, arguments) and shown in Settings.
+  - v2 (not built): OAuth sign-in, which the web chat apps' "add connector"
+    screens expect. v1 works with tools that take a header: Claude Code / Desktop,
+    Cursor, n8n and similar.
 - **No personal data in stored URLs** (0.8.4, #32). One rule set
   (`Vantage_Privacy`), applied in capture.js (so browser storage and CRM fields
   are clean) and again on the server (authoritative; old cached JS or forged
@@ -264,6 +285,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 35 | Elementor Pro and Gravity Forms hooks are untested against the real plugins (paid; no license here). Elementor's handler passed a stand-in `Form_Record` test (email picked by field type, `post:widget` id) | Open: test with a licensed install before claiming support |
 | 36 | CRM pass-through fields (`vt_first_*` / `vt_last_*`) are only filled when the form input's `name` matches, which works in CF7 and Fluent. Gravity (`input_N`), WPForms (`wpforms[fields][N]`), Formidable (`item_meta[N]`), Ninja and Elementor (`form_fields[id]`) rename inputs. Attribution itself is unaffected | Resolved in 0.8.2: fields also match on `name$="[k]"`, `id` = k / ends `-k` / `_k`, class k on the input, or class k on a wrapper with exactly one input; Ninja by Field Key on its JS model. Verified in CF7, Fluent, Formidable, WPForms, Ninja and Elementor/Gravity-style markup |
 | 37 | capture.js sent the whole unsent backlog in one request, but the server keeps 20 touches per request, and the client then marked all of them sent: touches past 20 were lost. A large backlog could also exceed the browser's 64 KB keepalive limit and fail on every page | Resolved in 0.8.3: batches of up to 20 touches and under 60 KB, sent one after another; values cut to the server's lengths at capture. Test proven against the old code (stored 20 of 45; now 45 of 45). Historic data: only visitors with more than 20 unsent touches at once (rare) lost touches; can't be backfilled |
+| 38 | The AI endpoint is tested with the official MCP SDK client against the http dev site, but not yet from Claude.ai / ChatGPT / Claude Desktop against a public HTTPS site, and the web apps' connector screens need OAuth (v2) | Open: test on a staging site with HTTPS; build OAuth when a customer needs the web apps |
 | 34 | **Security:** no dedicated line-by-line security review has been done yet (the 2026-11-26 assessment was informed, not an audit). `/security-review` failed because `origin/HEAD` isn't set in this repo | Open, **pre-ship**: run `git remote set-head origin main`, then `/security-review` (or `/code-review` at high) from the plugin folder |
 
 ## Test environment

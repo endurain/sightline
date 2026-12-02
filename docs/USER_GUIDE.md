@@ -166,6 +166,33 @@ handles, and what it can't:
   in a sane shape and volume. Like every client-side analytics tool, it can't
   fully stop someone who deliberately scripts fake visits.
 
+## Ask an AI assistant
+
+Vantage can answer questions from an AI assistant (Claude, ChatGPT, Cursor, or an
+automation tool), so you can ask "which campaigns brought leads last month?" without
+opening wp-admin. If the same assistant is connected to your ad accounts, it can
+combine both, for example into cost per lead.
+
+1. Go to **Vantage > Settings > AI assistant access** and create a key, one per
+   person or tool. Copy it: it's shown only once.
+2. Add a connector (an "MCP server") in your assistant using the **endpoint** shown
+   there, with the header `Authorization: Bearer <your key>`. For example, in
+   Claude Code:
+
+       claude mcp add --transport http vantage https://yoursite.com/wp-json/vantage/v1/mcp \
+         --header "Authorization: Bearer vtk_..."
+
+3. Ask away. The assistant can read summaries, credit per channel, conversion paths,
+   traffic and drop-off, for any date range, campaign or channel.
+
+What it can't see: emails, names, form contents, or anything else that identifies a
+person; it gets the same aggregated numbers as the dashboard. It can't change
+anything. Every request is listed under **Recent assistant requests**, and revoking
+a key cuts that assistant off immediately. Your site must use HTTPS.
+
+Chat apps that add connectors by signing in through a web page (rather than with a
+key) aren't supported yet.
+
 ## Privacy
 
 - Email addresses are never stored. Only a one-way fingerprint is kept.

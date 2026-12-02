@@ -1,0 +1,111 @@
+// The AI assistant endpoint, tested with the official MCP TypeScript SDK client:
+// the same code path real assistants use. Covers the protocol (initialize, tool
+// list, calls), auth (missing / wrong / revoked key), input errors, privacy of
+// the output, the call log, GET, and the per-key rate limit.
+// Usage: node tests/mcp/mcp-client.js
+const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const { SITE, check, done, php } = require('../browser/lib');
+
+const URL_ = new URL(SITE + '/wp-json/vantage/v1/mcp');
+
+async function connect(key) {
+  const client = new Client({ name: 'vantage-test', version: '1.0.0' });
+  const headers = key ? { Authorization: 'Bearer ' + key } : {};
+  await client.connect(new StreamableHTTPClientTransport(URL_, { requestInit: { headers } }));
+  return client;
+}
+
+(async () => {
+  const made = JSON.parse(php('api-key', ['create', 'mcp test ' + Date.now()]));
+  const spare = JSON.parse(php('api-key', ['create', 'mcp rate test']));
+  try {
+    /* Protocol */
+    const client = await connect(made.key);
+    check('initialize: connected, server named', client.getServerVersion().name === 'vantage', JSON.stringify(client.getServerVersion()));
+    check('initialize: tools capability', !!client.getServerCapabilities().tools);
+    check('initialize: instructions given', /describe_data/.test(client.getInstructions() || ''));
+
+    const tools = (await client.listTools()).tools;
+    const names = tools.map(t => t.name).sort();
+    check('tools/list: 8 tools', names.join(',') === 'describe_data,get_attribution,get_dropoff,get_paths,get_summary,get_traffic,list_conversions,list_filters', names.join(','));
+    check('tools/list: all read-only', tools.every(t => t.annotations && t.annotations.readOnlyHint === true));
+
+    /* Calls match the reports */
+    const sum = await client.callTool({ name: 'get_summary', arguments: {} });
+    const direct = JSON.parse(php('api-key', ['summary']));
+    check('get_summary matches the report', !sum.isError && sum.structuredContent.conversions === direct.conversions && sum.structuredContent.people === direct.people,
+      sum.structuredContent && (sum.structuredContent.people + ' people / ' + sum.structuredContent.conversions + ' conversions'));
+    check('get_summary: text content is the same JSON', JSON.parse(sum.content[0].text).conversions === direct.conversions);
+
+    const filt = await client.callTool({ name: 'list_filters', arguments: {} });
+    const camp = filt.structuredContent.campaigns[0].campaign;
+    const byCamp = await client.callTool({ name: 'get_attribution', arguments: { campaign: camp, group_by: 'campaign' } });
+    check('get_attribution with campaign filter', !byCamp.isError && byCamp.structuredContent.meta.campaign === camp && byCamp.structuredContent.rows.length > 0, camp);
+
+    const conv = await client.callTool({ name: 'list_conversions', arguments: { per_page: 500 } });
+    const rows = conv.structuredContent.rows;
+    check('list_conversions: capped at 50 per page', rows.length === 50, String(rows.length));
+    check('list_conversions: no visitor id, page as path', rows.every(r => !('visitor_id' in r) && !('page_url' in r) && (r.page_path === null || r.page_path.startsWith('/'))));
+
+    for (const name of ['get_paths', 'get_traffic', 'get_dropoff', 'describe_data']) {
+      const r = await client.callTool({ name, arguments: {} });
+      check(name + ' runs', !r.isError && r.structuredContent && typeof r.structuredContent === 'object');
+    }
+
+    /* Privacy: nothing that identifies a person anywhere in the output */
+    const all = [];
+    for (const t of names) { all.push(JSON.stringify((await client.callTool({ name: t, arguments: {} })).structuredContent)); }
+    const blob = all.join('\n');
+    check('output: no emails', !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(blob));
+    check('output: no hashes or internal ids', !/hashed_email|visitor_id|anon_id|[0-9a-f]{64}/.test(blob));
+
+    /* Input errors come back as readable tool errors */
+    const bad = await client.callTool({ name: 'get_summary', arguments: { start: 'last week' } });
+    check('bad date: isError with a message', bad.isError === true && /YYYY-MM-DD/.test(bad.content[0].text), bad.content[0].text);
+    const badEnum = await client.callTool({ name: 'get_traffic', arguments: { group_by: 'medium' } });
+    check('bad enum: isError', badEnum.isError === true, badEnum.content[0].text);
+    let unknown = '';
+    try { await client.callTool({ name: 'delete_everything', arguments: {} }); } catch (e) { unknown = e.message; }
+    check('unknown tool: protocol error', /Unknown tool/.test(unknown), unknown);
+
+    /* Log */
+    const log = JSON.parse(php('api-key', ['log']));
+    check('calls are logged with key name and tool', log.some(l => l.key === made.id && l.tool === 'get_attribution' && l.args.campaign === camp));
+    await client.close();
+
+    /* Auth */
+    const post = (key, body, method) => fetch(URL_, { method: method || 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, key ? { Authorization: 'Bearer ' + key } : {}), body: method === 'GET' ? undefined : JSON.stringify(body || { jsonrpc: '2.0', id: 1, method: 'ping' }) });
+    let r = await post(null);
+    check('no key: 401 with WWW-Authenticate', r.status === 401 && /Bearer/.test(r.headers.get('www-authenticate') || ''), String(r.status));
+    r = await post('vtk_' + 'a'.repeat(40));
+    check('wrong key: 401', r.status === 401, String(r.status));
+    r = await fetch(URL_ + '?key=' + made.key, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
+    check('key in URL is not accepted', r.status === 401, String(r.status));
+    r = await fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vantage-Key': made.key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
+    check('X-Vantage-Key header works (for hosts that strip Authorization)', r.status === 200, String(r.status));
+    r = await post(made.key, null, 'GET');
+    check('GET: 405', r.status === 405, String(r.status));
+    r = await post(made.key, { jsonrpc: '2.0', method: 'notifications/initialized' });
+    check('notification: 202', r.status === 202, String(r.status));
+    r = await post(made.key, { jsonrpc: '2.0', id: 9, method: 'resources/list' });
+    const j = await r.json();
+    check('unknown method: -32601', j.error && j.error.code === -32601, JSON.stringify(j));
+
+    php('api-key', ['revoke', made.id]);
+    r = await post(made.key);
+    check('revoked key: 401 immediately', r.status === 401, String(r.status));
+
+    /* Rate limit: 60 per key per minute */
+    let first429 = 0;
+    for (let i = 1; i <= 62 && !first429; i++) {
+      const x = await post(spare.key);
+      if (x.status === 429) { first429 = i; }
+    }
+    check('rate limit: 61st call in a minute gets 429', first429 === 61, String(first429));
+  } finally {
+    php('api-key', ['revoke', made.id]);
+    php('api-key', ['revoke', spare.id]);
+  }
+  done();
+})().catch(e => { console.log('FAIL crashed: ' + e.message); process.exitCode = 1; });

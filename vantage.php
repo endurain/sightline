@@ -3,7 +3,7 @@
  * Plugin Name:       Vantage
  * Plugin URI:        https://getcompario.com/vantage
  * Description:       Privacy-first multi-touch attribution. Captures UTM/ad-click touches, stores them first-party, and visualizes the path to conversion. (Phase 5: admin dashboard.)
- * Version:           0.8.4
+ * Version:           0.9.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Zac Sanders
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'VANTAGE_VERSION', '0.8.4' );
+define( 'VANTAGE_VERSION', '0.9.0' );
 define( 'VANTAGE_DB_VERSION', '1' );
 define( 'VANTAGE_FILE', __FILE__ );
 define( 'VANTAGE_DIR', plugin_dir_path( __FILE__ ) );
@@ -39,6 +39,8 @@ require_once VANTAGE_DIR . 'includes/class-vantage-forms.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-iframe.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-reports.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-rest-admin.php';
+require_once VANTAGE_DIR . 'includes/class-vantage-api-keys.php';
+require_once VANTAGE_DIR . 'includes/class-vantage-mcp.php';
 
 Vantage_Privacy::init();
 Vantage_Capture::init();
@@ -46,6 +48,7 @@ Vantage_REST::init();
 Vantage_Forms::init();
 Vantage_Iframe::init();
 Vantage_REST_Admin::init();
+Vantage_MCP::init();
 
 if ( is_admin() ) {
 	require_once VANTAGE_DIR . 'admin/class-vantage-admin.php';
