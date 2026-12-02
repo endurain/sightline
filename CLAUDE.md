@@ -19,10 +19,11 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 
 ## Status (2026-12-02)
 
-- Version **0.8.1** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
+- Version **0.8.2** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
 - Built: Phases 0-5 (capture, ingestion, forms, iframe attribution, reports API,
   admin dashboard) + risk-register Tier 1 hardening + conversions from
-  Formidable / Fluent / Ninja / Elementor Pro (0.8.1).
+  Formidable / Fluent / Ninja / Elementor Pro (0.8.1) + CRM fields filled in
+  all form plugins, values sanitized (0.8.2).
 - Next: see "Known gaps / next work" in BUILD_LOG (Tier 1 brief leftovers, the
   bootstrap-endpoint decision, Phase 6, pre-ship blockers #8 #15 #34).
 - `includes/data/crawler-patterns.php` is generated but **not wired in yet**.

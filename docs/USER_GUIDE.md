@@ -78,17 +78,28 @@ the form; it just loads without attribution.
 
 ## Native WordPress forms (CRM pass-through)
 
-To pass attribution through a native form (e.g. Contact Form 7 posting to Pardot or
-HubSpot), add hidden fields with the CRM field names, e.g. in Contact Form 7:
+To pass attribution through a native form (e.g. a form posting to Pardot or
+HubSpot), add a hidden field for each CRM field and give it the CRM field name
+(`vt_first_utm_source`, `vt_last_utm_campaign`, ...) in the place your form plugin
+uses for it:
 
-    [hidden vt_first_utm_source]
-    [hidden vt_last_utm_source]
-    [hidden vt_last_utm_campaign]
+| Form plugin | Where the name goes |
+|---|---|
+| Contact Form 7 | the field name: `[hidden vt_first_utm_source]` |
+| Fluent Forms | the hidden field's **Name Attribute** |
+| Formidable | the hidden field's **Field Key** |
+| Ninja Forms | the hidden field's **Field Key** |
+| Elementor Pro | the hidden field's **ID** (Advanced tab) |
+| Gravity Forms | the hidden field's **Custom CSS Class** (Appearance tab) |
+| WPForms (Pro) | the hidden field's **CSS Classes** (Advanced tab) |
+| Plain HTML | `name="vt_first_utm_source"` |
 
-Vantage fills them automatically, including in forms that appear later (popups).
-This currently works in Contact Form 7 and Fluent Forms, where the hidden field's
-name is used as-is. Other form plugins rename their inputs; support for those is
-coming.
+Elementor Pro, Gravity Forms and WPForms Pro hidden fields are not yet tested on the
+real plugins (they are paid); the same mechanism is tested on matching markup.
+
+Vantage fills them automatically, including in forms that appear later (popups). It
+never overwrites a field that already has a value. Values are cleaned first (no HTML,
+max 255 characters) because anyone can put anything in a link.
 
 ## The dashboard
 

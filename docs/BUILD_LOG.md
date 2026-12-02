@@ -16,9 +16,9 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 6 | Privacy, settings, retention, deletion | Not started | — |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
-| F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro | Done (0.8.1) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
+| F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.8.1
+## Current version: 0.8.2
 
 ## Decisions log
 
@@ -233,13 +233,13 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 26 | Return visits from other sites were not captured before 0.8.0, so earlier data under-counts organic / social / referral touches; cannot be backfilled | Known, historic only |
 | 27 | Vantage can't detect a GA4 / CRM timezone mismatch; the dashboard names the site timezone and links to the setting | Documented |
 | 28 | **Security:** /collect stores a `vt_cap_*` transient per visitor id per day (and `vt_rl_*` per IP). Without a persistent object cache these are `wp_options` rows: rotating random ids adds thousands of rows a day (expired ones only purged daily), and the visitors table grows with every fake id. Cheap nuisance / DB-bloat attack, not a takeover | Open: count caps in one bounded store (e.g. a small table or a single per-day option keyed by hash bucket), or only cap ids that already exist |
-| 29 | **Security:** capture.js copies UTM values from the URL straight into the hidden `vt_first_*` / `vt_last_*` CRM fields. A crafted link can push HTML/script text into Pardot/HubSpot records (stored XSS there depends on how the CRM renders it) | Open: strip tags / control characters and cap length before `fillFields()`; same rule as the server's sanitize_text_field |
+| 29 | **Security:** capture.js copies UTM values from the URL straight into the hidden `vt_first_*` / `vt_last_*` CRM fields. A crafted link can push HTML/script text into Pardot/HubSpot records (stored XSS there depends on how the CRM renders it) | Resolved in 0.8.2: `getAttribution()` strips tags and control characters, collapses whitespace and caps values (255; landing/referrer 2000) before any field or iframe URL is filled. Verified with a crafted `<img onerror>` link |
 | 30 | **Security:** the form handler (`Vantage_Forms::handle`) accepts any `vt_anon_id` up to 64 chars, while /collect requires a UUID v4. A crafted form post can create oddly shaped visitor rows | Open: reuse `Vantage_REST::UUID_RE`; quick fix |
 | 31 | **Privacy (register #19):** the option-stored pepper sits in the same DB as the hashes, so a stolen DB lets an attacker test guessed emails against them. "No email stored" is true; "anonymous" is not | Open: push sites to `VANTAGE_PEPPER` in wp-config (settings-page prompt, Phase 6); keep the "pseudonymous" wording |
 | 32 | **Privacy (register #20):** `landing_url`, `referrer` and `utm_*` are stored as received; people put emails and names in URLs, breaking the no-PII promise | Open: strip email-like values and known PII params on capture (client and server) |
 | 33 | **Privacy (register #21):** capture fires before any consent banner is answered | Open, Phase 6: consent-mode hook (wait for a consent signal / integrate CMPs) |
 | 35 | Elementor Pro and Gravity Forms hooks are untested against the real plugins (paid; no license here). Elementor's handler passed a stand-in `Form_Record` test (email picked by field type, `post:widget` id) | Open: test with a licensed install before claiming support |
-| 36 | CRM pass-through fields (`vt_first_*` / `vt_last_*`) are only filled when the form input's `name` matches, which works in CF7 and Fluent. Gravity (`input_N`), WPForms (`wpforms[fields][N]`), Formidable (`item_meta[N]`), Ninja and Elementor (`form_fields[id]`) rename inputs. Attribution itself is unaffected | Open: next step, wider selectors in capture.js (wrapper CSS class, `#form-field-{id}`, `#field_{key}`, Ninja form model) |
+| 36 | CRM pass-through fields (`vt_first_*` / `vt_last_*`) are only filled when the form input's `name` matches, which works in CF7 and Fluent. Gravity (`input_N`), WPForms (`wpforms[fields][N]`), Formidable (`item_meta[N]`), Ninja and Elementor (`form_fields[id]`) rename inputs. Attribution itself is unaffected | Resolved in 0.8.2: fields also match on `name$="[k]"`, `id` = k / ends `-k` / `_k`, class k on the input, or class k on a wrapper with exactly one input; Ninja by Field Key on its JS model. Verified in CF7, Fluent, Formidable, WPForms, Ninja and Elementor/Gravity-style markup |
 | 34 | **Security:** no dedicated line-by-line security review has been done yet (the 2026-11-26 assessment was informed, not an audit). `/security-review` failed because `origin/HEAD` isn't set in this repo | Open, **pre-ship**: run `git remote set-head origin main`, then `/security-review` (or `/code-review` at high) from the plugin folder |
 
 ## Test environment
@@ -312,6 +312,21 @@ tables and `sightline_*` options are still in the dev DB and can be dropped.
       Ninja form.
 - [x] Elementor Pro handler with a stand-in record: correct email hash and form id.
 - [ ] Elementor Pro and Gravity Forms against the real plugins (#35).
+
+### CRM pass-through fields in every form plugin (0.8.2)  — VERIFIED 2026-12-02 (headless Chrome, 17/17)
+- [x] Field filled after arriving via a UTM link, and the value is in the plugin's
+      own submit request: CF7 (name), Fluent (name), Formidable (field key ->
+      `id="field_k"`), WPForms (CSS class on the field wrapper), Ninja (Field Key,
+      set on NF's model by the bridge; NF submits models, not the DOM).
+- [x] Elementor-style (`form_fields[k]`, `id="form-field-k"`) and Gravity-style
+      (class on the `gfield` wrapper) markup filled.
+- [x] A pre-filled field is not overwritten; a marked wrapper holding two inputs
+      is skipped (ambiguous).
+- [x] Crafted link `<img src=x onerror=...>Spring\n\tSale<b>` -> `Spring Sale`;
+      400-char campaign -> 255.
+- [x] Conversions re-run in all five plugins: one each.
+- Limit: Formidable renders hidden fields with no wrapper, so a CSS class on a
+  Formidable hidden field does nothing; use the Field Key.
 
 ### Cross-cutting checks
 - [x] No PHP notices/warnings with `WP_DEBUG` on during any of the above.
@@ -426,8 +441,7 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   quick wins (#17 UTM case-normalizing) and Tier 4 (#20 PII in URLs, #21 consent).
 - **Security / privacy (2026-11-26 assessment):** WP-side basics are solid
   (capabilities + nonces on admin actions, prepared SQL, escaped output, XSS probe
-  inert). Open: #20 forged requests, #28 transient/DB bloat, #29 URL values into
-  CRM fields, #30 form-path id check, #31 pepper location, #32 PII in URLs,
+  inert). Open: #20 forged requests, #28 transient/DB bloat, #30 form-path id check, #31 pepper location, #32 PII in URLs,
   #33 consent, #34 formal review before a paying client.
 - **Roadmap ideas:** `docs/internal/ROADMAP.md` (agent API, coverage, trust,
   data out, findings, privacy; priorities P1-P3) and
@@ -453,9 +467,9 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   localStorage wipe, proxy IPs, forged requests, JS bots, non-Chrome Origin);
   #23-#27 documented limits.
 - **Form plugins:** 0.8.1 records conversions from Formidable, Fluent and Ninja
-  (tested) and Elementor Pro (untested, #35). Next: fill CRM pass-through fields
-  in the plugins that rename inputs (#36), then optionally a one-click "add CRM
-  fields to this form" admin screen (HandL has one; notes in
+  (tested) and Elementor Pro (untested, #35); 0.8.2 fills CRM pass-through fields
+  in all of them. Next (optional): a one-click "add CRM fields to this form"
+  admin screen (HandL has one; notes in
   `docs/internal/COMPETITIVE_REVIEW.md`).
 - **Pre-ship blockers:** live Pardot/HubSpot iframe test (#8); Gravity Forms
   untested (#15).

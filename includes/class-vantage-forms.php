@@ -134,7 +134,7 @@ class Vantage_Forms {
 
 	/**
 	 * Adds the visitor id to Ninja Forms submissions via NF's documented
-	 * `extra` data. Attached only on pages where Ninja Forms enqueued its
+	 * `extra` data, and fills CRM pass-through fields by Field Key. Attached only on pages where Ninja Forms enqueued its
 	 * front-end script, and printed right after it (so nfRadio exists). The script is
 	 * static: it reads the id from the hidden input capture.js injected, so it
 	 * is page-cache safe and does nothing when capture.js didn't run.
@@ -145,10 +145,17 @@ class Vantage_Forms {
 			return;
 		}
 		$done = true;
+		// 1) the visitor id into `extra`; 2) CRM pass-through: any NF field whose
+		// Field Key is a CRM key (vt_first_utm_source, ...) and is still empty gets
+		// the value on its model, which is what NF submits (not the DOM).
 		$js = "(function(){if(!window.nfRadio){return;}nfRadio.channel('forms').on('before:submit',function(m){"
 			. "var c=document.getElementById('nf-form-'+m.get('id')+'-cont');"
 			. "var i=c&&c.querySelector('input[name=vt_anon_id]');if(!i||!i.value){return;}"
-			. "var x=m.get('extra')||{};x.vt_anon_id=i.value;m.set('extra',x);});})();";
+			. "var x=m.get('extra')||{};x.vt_anon_id=i.value;m.set('extra',x);"
+			. "var V=window.Vantage,a=V&&V.getAttribution?V.getAttribution():{},f=m.get('fields');"
+			. "if(f&&f.each){f.each(function(fm){var k=fm.get('key');"
+			. "if(k&&Object.prototype.hasOwnProperty.call(a,k)&&!fm.get('value')){fm.set('value',a[k]);}});}"
+			. "});})();";
 		wp_add_inline_script( 'nf-front-end', $js );
 	}
 

@@ -249,24 +249,76 @@
 	// Keys match the CRM fields documented in the user guide.
 	var UTM_PARTS = ['source', 'medium', 'campaign', 'term', 'content'];
 
+	/**
+	 * Values come from URLs anyone can craft and end up in CRM records, so they
+	 * are cleaned like the server's sanitize_text_field: no tags, no control
+	 * characters, whitespace collapsed, and capped (255 = common CRM text limit).
+	 */
+	function cleanValue(v, max) {
+		v = String(v)
+			.replace(/<[^>]*>?/g, '')
+			.replace(/[\u0000-\u001f\u007f]+/g, ' ')
+			.replace(/\s+/g, ' ')
+			.replace(/^\s+|\s+$/g, '');
+		return v.length > max ? v.slice(0, max) : v;
+	}
+
 	function getAttribution() {
 		var list = getTouches();
 		var out = {};
 		if (!list.length) { return out; }
 		var first = list[0], last = list[list.length - 1];
+		var set = function (k, v, max) {
+			if (!v) { return; }
+			v = cleanValue(v, max || 255);
+			if (v) { out[k] = v; }
+		};
 		UTM_PARTS.forEach(function (p) {
-			if (first['utm_' + p]) { out['vt_first_utm_' + p] = first['utm_' + p]; }
-			if (last['utm_' + p]) { out['vt_last_utm_' + p] = last['utm_' + p]; }
+			set('vt_first_utm_' + p, first['utm_' + p]);
+			set('vt_last_utm_' + p, last['utm_' + p]);
 		});
-		if (first.landing_url) { out.vt_first_landing = first.landing_url; }
-		if (last.referrer) { out.vt_last_referrer = last.referrer; }
+		set('vt_first_landing', first.landing_url, 2000);
+		set('vt_last_referrer', last.referrer, 2000);
 		out.vt_touch_count = String(list.length);
 		return out;
 	}
 
+	var FILLABLE = 'input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=file]), textarea';
+
 	/**
-	 * Fill any existing fields named like the CRM keys (vt_first_utm_source, ...)
-	 * inside `scope`. Never creates fields and never overwrites a non-empty value.
+	 * The fields in `scope` that stand for CRM key `k`. Form builders rename
+	 * their inputs, so a field "called" vt_first_utm_source can look like:
+	 *   name="k"                      plain HTML, CF7, Fluent
+	 *   name="anything[k]"            Elementor (form_fields[k]), array-style names
+	 *   id="k", id ends "-k" / "_k"   Elementor (form-field-k), Formidable (field_k)
+	 *   class="k" on the input        e.g. Ninja "element" class
+	 *   class="k" on a wrapper with exactly one fillable input
+	 *                                 Gravity / WPForms / Formidable "CSS class" setting
+	 * Keys all start with "vt_", so the suffix match can't confuse two keys.
+	 */
+	function fieldsFor(scope, k) {
+		var found = [], seen = [], i, el, inner;
+		var add = function (e) {
+			if (seen.indexOf(e) === -1 && e.matches && e.matches(FILLABLE)) { seen.push(e); found.push(e); }
+		};
+		var els = scope.querySelectorAll(
+			'[name="' + k + '"], [name$="[' + k + ']"], [id="' + k + '"], [id$="-' + k + '"], [id$="_' + k + '"], .' + k
+		);
+		for (i = 0; i < els.length; i++) {
+			el = els[i];
+			if (el.matches && el.matches(FILLABLE)) {
+				add(el);
+			} else {
+				inner = el.querySelectorAll(FILLABLE);
+				if (inner.length === 1) { add(inner[0]); }
+			}
+		}
+		return found;
+	}
+
+	/**
+	 * Fill any existing fields that stand for the CRM keys (vt_first_utm_source,
+	 * ...) inside `scope`. Never creates fields and never overwrites a non-empty value.
 	 */
 	function fillFields(scope) {
 		scope = scope || document;
@@ -274,7 +326,7 @@
 		var k, i, els, el, ev;
 		for (k in attr) {
 			if (!has(attr, k)) { continue; }
-			els = scope.querySelectorAll('input[name="' + k + '"], textarea[name="' + k + '"]');
+			els = fieldsFor(scope, k);
 			for (i = 0; i < els.length; i++) {
 				el = els[i];
 				if (el.value) { continue; }

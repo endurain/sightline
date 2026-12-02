@@ -21,6 +21,8 @@ the sink. Keep it that way.
 
 ```
 capture.js            vt_anon_id hidden field + fills existing vt_* CRM fields
+                      (matched by name, name[k], id/-k/_k, class, or wrapper class;
+                      values sanitized + capped in getAttribution)
                       (MutationObserver covers forms added later); fires
                       `vantage:ready`; exposes Vantage.getAttribution()/fillFields()
 class-vantage-forms submit hooks -> hash email -> sink. CF7 (wpcf7_mail_sent
