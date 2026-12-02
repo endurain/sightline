@@ -331,6 +331,8 @@ class Vantage_Forms {
 			$page_url = esc_url_raw( wp_get_referer() );
 		}
 
+		$page_url = (string) Vantage_Privacy::clean_url( $page_url );
+
 		$conversion = array(
 			'form_id'   => $form_id ? (string) $form_id : null,
 			'form_type' => $form_type,

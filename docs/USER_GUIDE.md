@@ -169,6 +169,13 @@ handles, and what it can't:
 ## Privacy
 
 - Email addresses are never stored. Only a one-way fingerprint is kept.
+- Links often carry personal data (`?email=...`, email-platform subscriber tokens,
+  order keys). Vantage removes those from page addresses and campaign values before
+  storing them: known personal or secret parameters are dropped, any email becomes
+  `[email]`, and for the site a visitor came from only the address of the page is
+  kept, not its query. Names or phone numbers typed into free text can't be
+  detected; a developer can add site-specific parameters with the
+  `vantage_pii_params` filter.
 - Marketed accurately: this is privacy-first and pseudonymous, not "anonymous."
 - To delete a person's data, use the deletion tool (Phase 6) and enter their email;
   Vantage fingerprints it and removes the matching records.

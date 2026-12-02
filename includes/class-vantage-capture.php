@@ -88,6 +88,8 @@ class Vantage_Capture {
 					 *
 					 * @param string[] $hosts Hostnames.
 					 */
+					// Query parameters capture.js drops from URLs before storing (#32).
+					'piiParams'            => Vantage_Privacy::pii_params(),
 					'extraIgnoreReferrers' => array_values( array_filter( array_map( 'strval', (array) apply_filters( 'vantage_ignore_referrers', array() ) ) ) ),
 				)
 			)

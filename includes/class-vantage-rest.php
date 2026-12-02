@@ -245,14 +245,14 @@ class Vantage_REST {
 			if ( ! isset( $raw[ $key ] ) || ! is_scalar( $raw[ $key ] ) ) {
 				return null;
 			}
-			$v = sanitize_text_field( (string) $raw[ $key ] );
+			$v = Vantage_Privacy::clean_value( sanitize_text_field( (string) $raw[ $key ] ) );
 			$v = substr( $v, 0, 191 );
 			return ( '' === $v ) ? null : $v;
 		};
 
 		// The landing page must be on this site: capture.js always sends
 		// location.href, so anything else was not sent by our script.
-		$landing = isset( $raw['landing_url'] ) && is_scalar( $raw['landing_url'] ) ? esc_url_raw( trim( (string) $raw['landing_url'] ) ) : '';
+		$landing = isset( $raw['landing_url'] ) && is_scalar( $raw['landing_url'] ) ? (string) Vantage_Privacy::clean_url( esc_url_raw( trim( (string) $raw['landing_url'] ) ) ) : '';
 		if ( '' === $landing || ! self::is_own_url( $landing ) ) {
 			return null;
 		}
@@ -263,7 +263,7 @@ class Vantage_REST {
 			foreach ( $raw['click_ids'] as $k => $v ) {
 				$k = sanitize_key( $k );
 				if ( in_array( $k, self::$click_keys, true ) && is_scalar( $v ) ) {
-					$v = substr( sanitize_text_field( (string) $v ), 0, 191 );
+					$v = substr( (string) Vantage_Privacy::clean_value( sanitize_text_field( (string) $v ) ), 0, 191 );
 					if ( '' !== $v ) {
 						$click[ $k ] = $v;
 					}
@@ -283,7 +283,8 @@ class Vantage_REST {
 			}
 		}
 
-		$referrer = isset( $raw['referrer'] ) && is_scalar( $raw['referrer'] ) ? esc_url_raw( trim( (string) $raw['referrer'] ) ) : '';
+		// Referrer: scheme, host and path only (reports classify by host).
+		$referrer = isset( $raw['referrer'] ) && is_scalar( $raw['referrer'] ) ? (string) Vantage_Privacy::clean_url( esc_url_raw( trim( (string) $raw['referrer'] ) ), false ) : '';
 
 		return array(
 			'utm_source'   => $field( 'utm_source' ),

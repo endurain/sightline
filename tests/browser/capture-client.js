@@ -2,6 +2,7 @@
 //   - staff: a logged-in editor/admin gets no capture and an opt-out marker that
 //     keeps working after they log out
 //   - ?vantage_optout=1 opts a browser out; ?vantage_optout=0 undoes it
+//   - URLs and UTMs are stored without personal data, in the browser and the DB
 //   - a large unsent backlog is delivered in full, in batches (the server keeps
 //     20 touches per request; before 0.8.3 the rest were marked sent and lost)
 // Usage: node tests/browser/capture-client.js
@@ -42,6 +43,45 @@ const captureRan = page => page.evaluate(() => !!(window.Vantage && window.Vanta
       await page.goto(SITE + '/?utm_source=optouttest&vt_selftest=1', { waitUntil: 'load' });
       await sleep(800);
       check('... and stays off on later pages', !(await captureRan(page)) && (await page.evaluate(() => localStorage.getItem('vt_touches'))) === null);
+      await ctx.close();
+    }
+
+    /* Personal data out of stored values (#32): browser copy of the rules, then a real visit */
+    {
+      const { ctx, page } = await newVisitor(browser);
+      await page.goto(SITE + '/?vt_selftest=1', { waitUntil: 'load' });
+      await sleep(800);
+      const cases = [
+        ['https://ex.com/p?utm_source=news&email=jane%40ex.com&utm_campaign=spring', true, 'https://ex.com/p?utm_source=news&utm_campaign=spring'],
+        ['https://ex.com/p?ref=jane%2Bnews%40gmail.com&x=1', true, 'https://ex.com/p?x=1'],
+        ['https://ex.com/?utm_source=hs&_hsenc=p2ANqtz&_hsmi=99', true, 'https://ex.com/?utm_source=hs'],
+        ['https://ex.com/cb#access_token=secret', true, 'https://ex.com/cb'],
+        ['https://ex.com/unsubscribe/jane%40ex.com/confirm', true, 'https://ex.com/unsubscribe/[email]/confirm'],
+        ['https://ex.com/p?gclid=Cj0K&utm_medium=cpc', true, 'https://ex.com/p?gclid=Cj0K&utm_medium=cpc'],
+        ['https://www.google.com/search?q=jane%40ex.com', false, 'https://www.google.com/search'],
+        ['android-app://com.google.android.gm/', false, 'android-app://com.google.android.gm/'],
+      ];
+      const got = await page.evaluate(cs => cs.map(c => window.Vantage.cleanUrl(c[0], c[1])), cases);
+      cases.forEach((c, i) => check('browser cleanUrl ' + c[0], got[i] === c[2], got[i]));
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await newVisitor(browser);
+      const url = SITE + '/?utm_source=pii&utm_term=jane%40example.com&email=jane%40example.com&_hsenc=abc&vt_selftest=1#access_token=xyz';
+      await page.goto(url, { waitUntil: 'load', referer: 'http://mail.example.org/read?to=jane%40example.com' });
+      await sleep(2500);
+      const anon = await page.evaluate(() => window.Vantage.getAnonId());
+      const local = await page.evaluate(() => JSON.parse(localStorage.getItem('vt_touches'))[0]);
+      const stored = JSON.parse(php('touches-for', [anon]))[anon][0] || {};
+      for (const [where, t] of [['browser storage', local], ['database', stored]]) {
+        const all = JSON.stringify(t);
+        check(where + ': no email, token or fragment', !/jane|example\.com\b(?!\/)|_hsenc|access_token|#/.test(all.replace(SITE, '')), all);
+        check(where + ': utm_term is [email]', t.utm_term === '[email]', t.utm_term);
+        // Chrome's default policy already cuts a cross-site referrer to the origin;
+        // the query rule matters for sites that send full referrers.
+        check(where + ': referrer has no query', /^http:\/\/mail\.example\.org\/(read)?$/.test(t.referrer || ''), t.referrer);
+        check(where + ': campaign params kept', /utm_source=pii/.test(t.landing_url) && /vt_selftest=1/.test(t.landing_url), t.landing_url);
+      }
       await ctx.close();
     }
 

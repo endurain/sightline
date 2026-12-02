@@ -16,10 +16,11 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 6 | Privacy, settings, retention, deletion | Not started | — |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
+| P1 | No personal data in stored URLs / UTMs (#32) | Done (0.8.4) | Yes: privacy 34 checks (rules, /collect, forms, old-row scrub) + 16 browser checks (browser copy of the rules matches PHP; real visit clean in storage and DB) (2026-12-02) |
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.8.3
+## Current version: 0.8.4
 
 ## Decisions log
 
@@ -184,6 +185,14 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
   the filter kept (traffic only counts in-range touches). `reports/filters` lists
   the campaigns and channels on people active in range, with people counts, and
   ignores the active filters so every option stays listed.
+- **No personal data in stored URLs** (0.8.4, #32). One rule set
+  (`Vantage_Privacy`), applied in capture.js (so browser storage and CRM fields
+  are clean) and again on the server (authoritative; old cached JS or forged
+  requests). Query params are dropped by name (list passed to capture.js in its
+  config) or when their value holds an email; values are replaced, not hashed,
+  because nothing downstream needs them. Rows stored before 0.8.4 are scrubbed by
+  a self-rescheduling cron job, 500 rows per run (`vantage_pii_scrub` option
+  holds the cursor).
 - **Staff exclusion** (0.8.3). Logged-in users who can `edit_posts` get no capture
   script (filter `vantage_exclude_user`). Their page gets a static inline script
   that sets the `vt_optout` marker in localStorage, which capture.js checks, so the
@@ -250,7 +259,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 29 | **Security:** capture.js copies UTM values from the URL straight into the hidden `vt_first_*` / `vt_last_*` CRM fields. A crafted link can push HTML/script text into Pardot/HubSpot records (stored XSS there depends on how the CRM renders it) | Resolved in 0.8.2: `getAttribution()` strips tags and control characters, collapses whitespace and caps values (255; landing/referrer 2000) before any field or iframe URL is filled. Verified with a crafted `<img onerror>` link |
 | 30 | **Security:** the form handler (`Vantage_Forms::handle`) accepts any `vt_anon_id` up to 64 chars, while /collect requires a UUID v4. A crafted form post can create oddly shaped visitor rows | Resolved in 0.8.3: `handle()` requires `Vantage_REST::UUID_RE` (lower-cased first). Tested in `tests/php/ingest-test.php` |
 | 31 | **Privacy (register #19):** the option-stored pepper sits in the same DB as the hashes, so a stolen DB lets an attacker test guessed emails against them. "No email stored" is true; "anonymous" is not | Open: push sites to `VANTAGE_PEPPER` in wp-config (settings-page prompt, Phase 6); keep the "pseudonymous" wording |
-| 32 | **Privacy (register #20):** `landing_url`, `referrer` and `utm_*` are stored as received; people put emails and names in URLs, breaking the no-PII promise | Open: strip email-like values and known PII params on capture (client and server) |
+| 32 | **Privacy (register #20):** `landing_url`, `referrer` and `utm_*` are stored as received; people put emails and names in URLs, breaking the no-PII promise | Resolved in 0.8.4 (`Vantage_Privacy`): URLs lose the fragment and PII / contact-token / secret query params (filter `vantage_pii_params`) and any param with an email; emails in paths and UTM / click-id values become `[email]`; referrers keep host + path only. Applied in capture.js and on the server; old rows scrubbed by a background cron job. Not caught: names or phone numbers in free text or under unlisted params |
 | 33 | **Privacy (register #21):** capture fires before any consent banner is answered | Open, Phase 6: consent-mode hook (wait for a consent signal / integrate CMPs) |
 | 35 | Elementor Pro and Gravity Forms hooks are untested against the real plugins (paid; no license here). Elementor's handler passed a stand-in `Form_Record` test (email picked by field type, `post:widget` id) | Open: test with a licensed install before claiming support |
 | 36 | CRM pass-through fields (`vt_first_*` / `vt_last_*`) are only filled when the form input's `name` matches, which works in CF7 and Fluent. Gravity (`input_N`), WPForms (`wpforms[fields][N]`), Formidable (`item_meta[N]`), Ninja and Elementor (`form_fields[id]`) rename inputs. Attribution itself is unaffected | Resolved in 0.8.2: fields also match on `name$="[k]"`, `id` = k / ends `-k` / `_k`, class k on the input, or class k on a wrapper with exactly one input; Ninja by Field Key on its JS model. Verified in CF7, Fluent, Formidable, WPForms, Ninja and Elementor/Gravity-style markup |
@@ -456,7 +465,7 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   quick wins (#17 UTM case-normalizing) and Tier 4 (#20 PII in URLs, #21 consent).
 - **Security / privacy (2026-11-26 assessment):** WP-side basics are solid
   (capabilities + nonces on admin actions, prepared SQL, escaped output, XSS probe
-  inert). Open: #20 forged requests, #28 transient/DB bloat, #31 pepper location, #32 PII in URLs,
+  inert). Open: #20 forged requests, #28 transient/DB bloat, #31 pepper location,
   #33 consent, #34 formal review before a paying client.
 - **Roadmap ideas:** `docs/internal/ROADMAP.md` (agent API, coverage, trust,
   data out, findings, privacy; priorities P1-P3) and
@@ -466,7 +475,7 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
 - **Tier 1 brief reconciliation** (`VANTAGE_TIER1_FIXES.md`, external doc set):
   0.8.0 already covers most of it by different means; 0.8.3 did staff exclusion,
   the maintained bot list, the /collect body cap and the form-path UUID check (#30).
-  Still open from that brief: strip PII from stored UTMs and URLs (#32, Phase 6).
+  0.8.4 did the last item, PII out of stored UTMs and URLs (#32). Nothing left.
   Kept deliberately different: `fbclid` = `facebook / social` (the brief says
   paid_social, but fbclid is on organic clicks too).
 - **Open decision: the brief's bootstrap endpoint** (`/hello` minting a signed

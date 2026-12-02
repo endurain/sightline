@@ -39,6 +39,14 @@
 		],
 		// Referrers that are a step inside the visit, not a new source: a
 		// return from a payment or sign-in page must not steal last-touch credit.
+		// Query parameters dropped from URLs before storing (no personal data).
+		// The host passes its full, filterable list; this is the core of it.
+		piiParams: [
+			'email', 'e', 'em', 'mail', 'email_address', 'name', 'fname', 'lname',
+			'first_name', 'last_name', 'phone', 'tel', 'mobile', 'mc_eid', '_hsenc',
+			'_hsmi', '_kx', 'mkt_tok', 'vgo_ee', 'token', 'access_token', 'key',
+			'password', 'code', 'session'
+		],
 		ignoreReferrers: [
 			'paypal.com', 'stripe.com', 'pay.google.com', 'accounts.google.com',
 			'appleid.apple.com', 'login.microsoftonline.com', 'login.live.com'
@@ -123,6 +131,39 @@
 		return params;
 	}
 
+	/* ---- Personal data out of stored values (same rules as the server) ---- */
+	var EMAIL_RE = /[A-Z0-9._%+\-]+@[A-Z0-9\-]+(?:\.[A-Z0-9\-]+)*\.[A-Z]{2,}/gi;
+	function dec(v) { try { return decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { return v; } }
+	function hasEmail(v) { EMAIL_RE.lastIndex = 0; return EMAIL_RE.test(dec(v)); }
+	function scrubEmail(v) { return v ? String(v).replace(EMAIL_RE, '[email]') : v; }
+
+	/**
+	 * Drop the #fragment; an email in a path segment becomes [email]; drop query
+	 * parameters on the PII list or with an email in them. keepQuery=false drops
+	 * the whole query (referrers: only the host is used).
+	 */
+	function cleanUrl(url, keepQuery) {
+		if (!url) { return url; }
+		url = String(url).split('#')[0];
+		var q = url.indexOf('?');
+		var query = q === -1 ? '' : url.slice(q + 1);
+		var base = q === -1 ? url : url.slice(0, q);
+		var m = base.match(/^([a-z][a-z0-9+.\-]*:\/\/[^\/]*)(.*)$/i);
+		var head = m ? m[1] : '', path = m ? m[2] : base;
+		path = path.replace(/[^\/]+/g, function (seg) { return hasEmail(seg) ? '[email]' : seg; });
+		base = head + path;
+		if (!keepQuery || !query) { return base; }
+		var drop = cfg.piiParams || [];
+		var keep = query.split('&').filter(function (pair) {
+			if (!pair) { return false; }
+			var eq = pair.indexOf('=');
+			var key = dec(eq === -1 ? pair : pair.slice(0, eq)).toLowerCase();
+			var val = eq === -1 ? '' : pair.slice(eq + 1);
+			return drop.indexOf(key) === -1 && !hasEmail(key) && !hasEmail(val);
+		});
+		return keep.length ? base + '?' + keep.join('&') : base;
+	}
+
 	// Same lengths the server keeps (191 for UTMs and click ids, 2000 for URLs).
 	// Also keeps any one touch far below the 60 KB batch size, so an absurd URL
 	// can't block the send queue.
@@ -131,7 +172,7 @@
 	function buildCandidate() {
 		var p = queryParams();
 		var clickIds = {};
-		cfg.clickIdKeys.forEach(function (k) { if (p[k]) { clickIds[k] = cut(p[k], 191); } });
+		cfg.clickIdKeys.forEach(function (k) { if (p[k]) { clickIds[k] = cut(scrubEmail(p[k]), 191); } });
 
 		var hasUtm = !!(p.utm_source || p.utm_medium || p.utm_campaign || p.utm_term || p.utm_content);
 		var hasClick = false, kk;
@@ -139,14 +180,14 @@
 
 		return {
 			touch: {
-				utm_source: cut(p.utm_source, 191) || null,
-				utm_medium: cut(p.utm_medium, 191) || null,
-				utm_campaign: cut(p.utm_campaign, 191) || null,
-				utm_term: cut(p.utm_term, 191) || null,
-				utm_content: cut(p.utm_content, 191) || null,
+				utm_source: cut(scrubEmail(p.utm_source), 191) || null,
+				utm_medium: cut(scrubEmail(p.utm_medium), 191) || null,
+				utm_campaign: cut(scrubEmail(p.utm_campaign), 191) || null,
+				utm_term: cut(scrubEmail(p.utm_term), 191) || null,
+				utm_content: cut(scrubEmail(p.utm_content), 191) || null,
 				click_ids: hasClick ? clickIds : null,
-				referrer: cut(document.referrer, 2000) || null,
-				landing_url: cut(window.location.href, 2000),
+				referrer: cut(cleanUrl(document.referrer, false), 2000) || null,
+				landing_url: cut(cleanUrl(window.location.href, true), 2000),
 				time: new Date().toISOString()
 			},
 			hasAttribution: (hasUtm || hasClick)
@@ -429,6 +470,7 @@
 		window.Vantage.getSentCount = getSentCount;
 		window.Vantage.getAttribution = getAttribution;
 		window.Vantage.fillFields = fillFields;
+		window.Vantage.cleanUrl = cleanUrl;
 		window.Vantage.sync = function () { sync(getAnonId()); };
 		window.Vantage.config = cfg;
 		window.Vantage.reset = function () {
