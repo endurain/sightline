@@ -1,0 +1,50 @@
+# Vantage tests
+
+End-to-end checks against a running dev site: real form plugins, a real browser
+(headless Chrome), and the real database. Nothing here runs in production; every
+PHP script exits unless run from the command line.
+
+## One-time setup
+
+1. A dev WordPress site with Vantage active and any of the free form plugins you
+   want covered: Contact Form 7, WPForms Lite, Formidable, Fluent Forms, Ninja Forms.
+2. `cd tests && PUPPETEER_SKIP_DOWNLOAD=1 npm install` (uses your installed Chrome).
+3. Set the env vars below, then create the test forms and pages:
+   `php tests/php/setup-forms.php` (idempotent).
+
+| Env var | What | Default |
+|---|---|---|
+| `VT_WP_ROOT` | WordPress root (folder with `wp-load.php`) | required |
+| `VT_SITE` | Site URL for the browser | `http://localhost` |
+| `VT_HOST` | Host name PHP pretends to be | `localhost` |
+| `VT_PHP` | PHP binary (the site's PHP version) | `php` |
+| `VT_DB_SOCKET` | MySQL socket, if PHP CLI can't find it by default | unset |
+| `VT_CHROME` | Chrome executable | macOS default path |
+
+## Run
+
+    sh tests/run.sh
+
+Runs `php/*-test.php`, then `browser/*.js`, then deletes the test traffic. Every
+check prints PASS/FAIL; the exit status is non-zero if any failed. Single files
+can be run directly, e.g. `node tests/browser/forms-conversions.js ninja`.
+
+| Test | Checks |
+|---|---|
+| `php/elementor-stub-test.php` | Elementor Pro handler with a stand-in record (Pro isn't installable without a license) |
+| `browser/forms-conversions.js` | Each form plugin: a valid submission records exactly one conversion on the right visitor with an email hash; a rejected one records nothing |
+| `browser/forms-crm.js` | CRM pass-through fields filled in each plugin and present in its submit request; Elementor/Gravity-style markup; sanitizing of crafted links |
+
+## Test traffic
+
+Test visits carry `vt_selftest` in the URL. `php/cleanup-selftest.php` deletes every
+visitor with such a touch (and their touches and conversions); `run.sh` calls it
+at the end.
+
+## Gotchas
+
+- Vantage filters headless Chrome as a bot, by design. `lib.js` sets a normal user
+  agent and launches with `--disable-blink-features=AutomationControlled`.
+- Don't wait for `networkidle0`: capture.js's `keepalive` fetch never shows as
+  finished. Wait for `load` plus a delay.
+- On an `http://` dev site, `https://` referrers arrive empty (browser rule).

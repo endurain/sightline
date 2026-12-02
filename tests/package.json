@@ -1,0 +1,11 @@
+{
+  "name": "vantage-tests",
+  "private": true,
+  "description": "Browser tests for the Vantage plugin (headless Chrome via puppeteer-core).",
+  "scripts": {
+    "test": "sh run.sh"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}

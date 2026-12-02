@@ -51,8 +51,10 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 
 ## Testing: how and the gotchas
 
-There is **no test suite in the repo yet** (past suites lived in a temp folder and
-were lost; adding `tests/` is a recommended next step). How things were verified:
+`tests/` has end-to-end checks for the form integrations (see `tests/README.md`;
+run `sh tests/run.sh` with the env vars set; this machine's values are in the
+site-level CLAUDE.md). Older phases were verified with suites that were lost, so
+they have no automated tests yet. How things are verified:
 
 - PHP: load `wp-load.php` from the CLI and call classes / `rest_do_request()`.
 - Live HTTP: POST to `/wp-json/vantage/v1/collect` with an `Origin` of the site.
