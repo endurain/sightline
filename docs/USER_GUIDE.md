@@ -50,6 +50,11 @@ You never add hidden fields to your WordPress forms by hand. Vantage injects its
 own tracking field automatically. The CRM fields above are the only manual step, and
 only if you want CRM pass-through.
 
+**Supported form plugins** (conversions are recorded with no setup): Contact Form 7,
+WPForms, Formidable Forms, Fluent Forms and Ninja Forms. Gravity Forms and Elementor
+Pro forms are supported in code but not yet tested. Only submissions the form plugin
+accepts are counted.
+
 ## Forms with embedded (iframe) CRM forms
 
 If your form is an embedded Pardot/HubSpot iframe, open the **Vantage** admin
@@ -81,6 +86,9 @@ HubSpot), add hidden fields with the CRM field names, e.g. in Contact Form 7:
     [hidden vt_last_utm_campaign]
 
 Vantage fills them automatically, including in forms that appear later (popups).
+This currently works in Contact Form 7 and Fluent Forms, where the hidden field's
+name is used as-is. Other form plugins rename their inputs; support for those is
+coming.
 
 ## The dashboard
 

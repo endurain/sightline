@@ -16,8 +16,9 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 6 | Privacy, settings, retention, deletion | Not started | — |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
+| F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro | Done (0.8.1) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.8.0
+## Current version: 0.8.1
 
 ## Decisions log
 
@@ -182,6 +183,23 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
   the filter kept (traffic only counts in-range touches). `reports/filters` lists
   the campaigns and channels on people active in range, with people counts, and
   ignores the active filters so every option stays listed.
+- **More form plugins** (0.8.1). Each plugin's own "submission saved" hook, so
+  rejected submissions never count: Formidable `frm_after_create_entry` (skips
+  repeater child rows and drafts), Fluent `fluentform/submission_inserted`
+  (underscore name only before 5.0, never both: that would double-count), Ninja
+  `ninja_forms_after_submission`, Elementor Pro `elementor_pro/forms/new_record`
+  (form id `{post_id}:{widget_id}`). The anon id travels differently per plugin:
+  - Formidable and Elementor post the whole form, so the injected `vt_anon_id`
+    input arrives in `$_POST` like CF7/WPForms.
+  - Fluent posts the form as one url-encoded `data` string and drops unknown keys
+    from its parsed data, so the id (and page URL) are parsed from the raw string.
+  - Ninja builds its request from its own field models, so the injected input is
+    never sent. Instead of adding a field to every Ninja form (HandL's approach),
+    a static inline script on NF's `nf-front-end` handle copies the injected
+    input's value into the submission's `extra` data on NF's global
+    `before:submit` event. No form edits, cache-safe, and a no-op when
+    capture.js didn't run. Attached on `nf_display_enqueue_scripts`, not
+    `wp_footer`: on block themes NF's scripts print in the head, before the footer.
 
 ## Issues log
 
@@ -220,13 +238,17 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 31 | **Privacy (register #19):** the option-stored pepper sits in the same DB as the hashes, so a stolen DB lets an attacker test guessed emails against them. "No email stored" is true; "anonymous" is not | Open: push sites to `VANTAGE_PEPPER` in wp-config (settings-page prompt, Phase 6); keep the "pseudonymous" wording |
 | 32 | **Privacy (register #20):** `landing_url`, `referrer` and `utm_*` are stored as received; people put emails and names in URLs, breaking the no-PII promise | Open: strip email-like values and known PII params on capture (client and server) |
 | 33 | **Privacy (register #21):** capture fires before any consent banner is answered | Open, Phase 6: consent-mode hook (wait for a consent signal / integrate CMPs) |
+| 35 | Elementor Pro and Gravity Forms hooks are untested against the real plugins (paid; no license here). Elementor's handler passed a stand-in `Form_Record` test (email picked by field type, `post:widget` id) | Open: test with a licensed install before claiming support |
+| 36 | CRM pass-through fields (`vt_first_*` / `vt_last_*`) are only filled when the form input's `name` matches, which works in CF7 and Fluent. Gravity (`input_N`), WPForms (`wpforms[fields][N]`), Formidable (`item_meta[N]`), Ninja and Elementor (`form_fields[id]`) rename inputs. Attribution itself is unaffected | Open: next step, wider selectors in capture.js (wrapper CSS class, `#form-field-{id}`, `#field_{key}`, Ninja form model) |
 | 34 | **Security:** no dedicated line-by-line security review has been done yet (the 2026-11-26 assessment was informed, not an audit). `/security-review` failed because `origin/HEAD` isn't set in this repo | Open, **pre-ship**: run `git remote set-head origin main`, then `/security-review` (or `/code-review` at high) from the plugin folder |
 
 ## Test environment
 
-- Local WordPress (Local by WP Engine), PHP 8.2. Contact Form 7 6.1.4 and
-  WPForms Lite for form testing. Test pages: `/vantage-form-test/`,
-  `/vantage-wpforms-test/`, `/vantage-iframe-test/` (renamed from `/sightline-*/`
+- Local WordPress (Local by WP Engine), PHP 8.2. Form plugins for testing:
+  Contact Form 7 6.1.4, WPForms Lite, Formidable 7.1.1, Fluent Forms 6.2.17,
+  Ninja Forms 3.16.2. Test pages: `/vantage-form-test/` (CF7),
+  `/vantage-wpforms-test/`, `/vantage-formidable-test/`, `/vantage-fluent-test/`,
+  `/vantage-ninja-test/`, `/vantage-iframe-test/` (renamed from `/sightline-*/`
   on 2026-11-24).
 - DB inspection via TablePlus / Adminer, or Local's bundled `mysql` + WP-CLI.
 - Browser tests: headless Chrome via puppeteer-core, with request interception
@@ -278,6 +300,18 @@ tables and `sightline_*` options are still in the dev DB and can be dropped.
 - [ ] Repeat for Gravity Forms (`form_type = 'gravityforms'`) if available. *(Not tested — paid plugin, not installed.)*
 - [x] Repeat for WPForms (`form_type = 'wpforms'`) if available.
 - [x] Submit with JS disabled / no `vt_anon_id`: handler bails cleanly, no PHP error.
+
+### More form plugins (0.8.1)  — VERIFIED 2026-12-02 (headless Chrome, fresh visitor per form via a UTM link)
+- [x] Formidable, Fluent, Ninja: one submission -> exactly one `_vt_conversions`
+      row (`formidable` / `fluentforms` / `ninjaforms`), on the visitor who
+      carried the test campaign, with a hashed email and the page URL.
+- [x] CF7 and WPForms re-run after the `handle()` change: still one conversion each.
+- [x] Rejected submissions (browser validation off, invalid email) in all five:
+      zero conversions.
+- [x] Ninja bridge script is printed after `nf-front-end` only on pages with a
+      Ninja form.
+- [x] Elementor Pro handler with a stand-in record: correct email hash and form id.
+- [ ] Elementor Pro and Gravity Forms against the real plugins (#35).
 
 ### Cross-cutting checks
 - [x] No PHP notices/warnings with `WP_DEBUG` on during any of the above.
@@ -418,6 +452,11 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
 - **Revisit list from Tier 1:** #16-#22 open (real-plugin and real-Safari checks,
   localStorage wipe, proxy IPs, forged requests, JS bots, non-Chrome Origin);
   #23-#27 documented limits.
+- **Form plugins:** 0.8.1 records conversions from Formidable, Fluent and Ninja
+  (tested) and Elementor Pro (untested, #35). Next: fill CRM pass-through fields
+  in the plugins that rename inputs (#36), then optionally a one-click "add CRM
+  fields to this form" admin screen (HandL has one; notes in
+  `docs/internal/COMPETITIVE_REVIEW.md`).
 - **Pre-ship blockers:** live Pardot/HubSpot iframe test (#8); Gravity Forms
   untested (#15).
 - **Open limits:** report performance on large sites (#10); CF7 6.2+ needs

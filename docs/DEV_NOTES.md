@@ -23,8 +23,10 @@ the sink. Keep it that way.
 capture.js            vt_anon_id hidden field + fills existing vt_* CRM fields
                       (MutationObserver covers forms added later); fires
                       `vantage:ready`; exposes Vantage.getAttribution()/fillFields()
-class-vantage-forms CF7 / Gravity / WPForms submit hooks -> hash email -> sink
-                      (CF7: both wpcf7_mail_sent and wpcf7_mail_failed)
+class-vantage-forms submit hooks -> hash email -> sink. CF7 (wpcf7_mail_sent
+                      + wpcf7_mail_failed), Gravity, WPForms, Formidable, Fluent
+                      (anon id parsed from the raw `data` string), Ninja (anon id
+                      sent as `extra` by an inline bridge script), Elementor Pro
 
 Iframe attribution (toggle: vantage_iframe_enabled, allowlist: vantage_iframe_domains)
 class-vantage-iframe  output buffer: allowlisted <iframe src> -> data-vt-src +
