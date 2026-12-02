@@ -13,6 +13,7 @@
  *     every campaign hit (UTMs or an ad click id), the first-ever visit, and
  *     every return visit from another site (organic search, social, referral)
  *   - skips automated browsers, and waits for prerendered pages to be shown
+ *   - skips browsers marked as opted out (site staff; ?vantage_optout=1, undo =0)
  *   - preserves first touch (list is append-only) and dedupes refreshes
  *   - adds a hidden vt_anon_id field to every form (including forms added later)
  *   - fills any existing vt_first_* / vt_last_* CRM fields with attribution
@@ -28,6 +29,7 @@
 		cookieName: 'vt_anon',     // anonymous visitor id
 		storageKey: 'vt_touches',  // touch list
 		sentKey: 'vt_sent',        // how many touches have been sent
+		optoutKey: 'vt_optout',    // "1" = never capture in this browser (staff)
 		cookieDays: 365,
 		dedupeMinutes: 30,         // identical touch within this window is ignored
 		debug: false,
@@ -121,10 +123,15 @@
 		return params;
 	}
 
+	// Same lengths the server keeps (191 for UTMs and click ids, 2000 for URLs).
+	// Also keeps any one touch far below the 60 KB batch size, so an absurd URL
+	// can't block the send queue.
+	function cut(v, max) { return (v && v.length > max) ? v.slice(0, max) : v; }
+
 	function buildCandidate() {
 		var p = queryParams();
 		var clickIds = {};
-		cfg.clickIdKeys.forEach(function (k) { if (p[k]) { clickIds[k] = p[k]; } });
+		cfg.clickIdKeys.forEach(function (k) { if (p[k]) { clickIds[k] = cut(p[k], 191); } });
 
 		var hasUtm = !!(p.utm_source || p.utm_medium || p.utm_campaign || p.utm_term || p.utm_content);
 		var hasClick = false, kk;
@@ -132,14 +139,14 @@
 
 		return {
 			touch: {
-				utm_source: p.utm_source || null,
-				utm_medium: p.utm_medium || null,
-				utm_campaign: p.utm_campaign || null,
-				utm_term: p.utm_term || null,
-				utm_content: p.utm_content || null,
+				utm_source: cut(p.utm_source, 191) || null,
+				utm_medium: cut(p.utm_medium, 191) || null,
+				utm_campaign: cut(p.utm_campaign, 191) || null,
+				utm_term: cut(p.utm_term, 191) || null,
+				utm_content: cut(p.utm_content, 191) || null,
 				click_ids: hasClick ? clickIds : null,
-				referrer: document.referrer || null,
-				landing_url: window.location.href,
+				referrer: cut(document.referrer, 2000) || null,
+				landing_url: cut(window.location.href, 2000),
 				time: new Date().toISOString()
 			},
 			hasAttribution: (hasUtm || hasClick)
@@ -169,10 +176,16 @@
 		if (!cfg.endpoint || !window.fetch) { return; }
 		var list = getTouches();
 		var sent = getSentCount();
-		var unsent = list.slice(sent);
+		// Batches match the server's limits (20 touches, 64 KB body) and the
+		// browser's 64 KB cap on keepalive bodies. Sending everything at once
+		// lost touches past 20 and could fail forever on a large backlog.
+		var unsent = list.slice(sent, sent + 20);
+		while (unsent.length > 1 && JSON.stringify({ anon_id: anonId, touches: unsent }).length > 60000) {
+			unsent.pop();
+		}
 		if (!unsent.length) { return; }
 
-		var total = list.length;
+		var total = sent + unsent.length;
 		// No X-WP-Nonce: a nonce baked into a cached page goes stale and makes
 		// WordPress reject the request before Vantage sees it.
 		var headers = { 'Content-Type': 'application/json' };
@@ -195,6 +208,7 @@
 				if (cfg.debug && window.console) {
 					window.console.debug('[Vantage] synced ' + unsent.length + ' touch(es)');
 				}
+				if (total < getTouches().length) { sync(anonId); } // next batch
 			}
 		}).catch(function () {
 			// Leave sent count unchanged; retry on next page load.
@@ -435,11 +449,33 @@
 		} catch (e) {}
 	}
 
+	/**
+	 * Opt-out marker. The host sets it for logged-in staff; anyone can set it
+	 * with ?vantage_optout=1 (e.g. staff on a phone that never logs in) and
+	 * clear it with ?vantage_optout=0. Read from the URL, so cache-safe.
+	 */
+	function optedOut() {
+		var m = window.location.search.match(/[?&]vantage_optout=([01])(?:&|$)/);
+		if (m) {
+			if (m[1] === '1') {
+				storeSet(cfg.optoutKey, '1');
+			} else {
+				try { window.localStorage.removeItem(cfg.optoutKey); } catch (e) {}
+				setCookie(cfg.optoutKey, '', -1);
+			}
+		}
+		return storeGet(cfg.optoutKey) === '1';
+	}
+
 	function start() {
 		// Automated browsers (headless scrapers, test rigs, some ad verifiers)
 		// announce themselves here. Not proof against a determined bot; the
 		// server also filters by user agent.
 		if (window.navigator && window.navigator.webdriver) { return; }
+		if (optedOut()) {
+			if (cfg.debug && window.console) { window.console.debug('[Vantage] opted out in this browser'); }
+			return;
+		}
 		if (document.readyState === 'loading') {
 			document.addEventListener('DOMContentLoaded', record);
 		} else {

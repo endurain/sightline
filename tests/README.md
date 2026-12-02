@@ -31,7 +31,10 @@ can be run directly, e.g. `node tests/browser/forms-conversions.js ninja`.
 
 | Test | Checks |
 |---|---|
+| `php/bots-test.php` | 27 real and in-app browsers pass the bot filter; known crawlers, AI fetchers, tools and HTTP libraries don't; the maintained list is in use; speed |
+| `php/ingest-test.php` | /collect 64 KB body cap; form submissions need a UUID v4 visitor id; staff get no capture (admins, the `vantage_exclude_user` filter) while subscribers do |
 | `php/elementor-stub-test.php` | Elementor Pro handler with a stand-in record (Pro isn't installable without a license) |
+| `browser/capture-client.js` | Staff opt-out marker survives logging out; `?vantage_optout=1/0`; a 45-touch backlog reaches the server in full |
 | `browser/forms-conversions.js` | Each form plugin: a valid submission records exactly one conversion on the right visitor with an email hash; a rejected one records nothing |
 | `browser/forms-crm.js` | CRM pass-through fields filled in each plugin and present in its submit request; Elementor/Gravity-style markup; sanitizing of crafted links |
 

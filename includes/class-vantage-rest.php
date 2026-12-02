@@ -48,6 +48,7 @@ class Vantage_REST {
 	const MAX_PER_DAY     = 100;   // touches per visitor per day
 	const MAX_AGE_DAYS    = 30;    // older client times are treated as "now"
 	const RATE_PER_MINUTE = 600;   // requests per IP per minute
+	const MAX_BODY_BYTES  = 65536; // capture.js keeps batches under 60 KB (keepalive limit is 64 KB)
 
 	const UUID_RE = '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/';
 
@@ -115,6 +116,11 @@ class Vantage_REST {
 	 * @return true|WP_Error
 	 */
 	public static function permission( $request ) {
+		// Checked first: cheap, and stops oversized bodies before JSON parsing.
+		if ( strlen( (string) $request->get_body() ) > self::MAX_BODY_BYTES ) {
+			return new WP_Error( 'vantage_too_large', 'Request body too large.', array( 'status' => 413 ) );
+		}
+
 		$origin = (string) $request->get_header( 'origin' );
 		if ( '' === $origin || 'null' === $origin ) {
 			$origin = (string) $request->get_header( 'referer' );

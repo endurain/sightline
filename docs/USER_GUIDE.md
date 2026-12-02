@@ -146,9 +146,14 @@ handles, and what it can't:
   can add more (booking or checkout tools) with the `vantage_ignore_referrers`
   filter.
 - **Bots and link previews** aren't counted: Slack, iMessage, WhatsApp and
-  Facebook previews never run Vantage's script, and known crawlers, SEO tools and
-  automated browsers are filtered. A bot built to look exactly like a person
-  can still get through.
+  Facebook previews never run Vantage's script, and known crawlers (a maintained
+  list of about 1,500), SEO tools and automated browsers are filtered. A bot built
+  to look exactly like a person can still get through.
+- **Your own team** isn't counted: anyone logged in who can edit posts is left
+  out, and so is that browser afterwards, even when logged out. For a phone or
+  browser that never logs in, open any page of your site once with
+  `?vantage_optout=1` added to the address (`?vantage_optout=0` undoes it).
+  Customers with accounts (subscribers, shop customers) are still counted.
 - **Safari** limits cookies created by scripts to 7 days; Vantage's visitor id is
   set by your own server, so the same visitor keeps the same id for up to a year.
 - **One browser, not one person:** a visitor is tied to one browser until they

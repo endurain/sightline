@@ -16,9 +16,10 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 6 | Privacy, settings, retention, deletion | Not started | — |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
+| T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.8.2
+## Current version: 0.8.3
 
 ## Decisions log
 
@@ -183,6 +184,19 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
   the filter kept (traffic only counts in-range touches). `reports/filters` lists
   the campaigns and channels on people active in range, with people counts, and
   ignores the active filters so every option stays listed.
+- **Staff exclusion** (0.8.3). Logged-in users who can `edit_posts` get no capture
+  script (filter `vantage_exclude_user`). Their page gets a static inline script
+  that sets the `vt_optout` marker in localStorage, which capture.js checks, so the
+  same browser stays excluded after logging out. Anyone can set or clear it with
+  `?vantage_optout=1` / `=0` (staff phones that never log in). Logged-in pages are
+  not page-cached, so this doesn't leak to visitors. Staff browsing logged out on
+  a device that never visited logged in are still counted.
+- **Bot list** (0.8.3). The maintained crawler-user-agents list (1,520 regexes) runs
+  after the hand-picked substrings, compiled into 6 combined regexes (~0.1 ms per
+  request). `Vantage_Bots::LIST_EXCLUDE` drops patterns that match real people
+  (`Sonic`: Slack desktop). Filter `vantage_use_crawler_list` turns it off.
+- **/collect limits** (0.8.3): request bodies over 64 KB get 413 before parsing
+  (matches the browser's keepalive cap); capture.js batches to fit (#37).
 - **More form plugins** (0.8.1). Each plugin's own "submission saved" hook, so
   rejected submissions never count: Formidable `frm_after_create_entry` (skips
   repeater child rows and drafts), Fluent `fluentform/submission_inserted`
@@ -234,12 +248,13 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 27 | Vantage can't detect a GA4 / CRM timezone mismatch; the dashboard names the site timezone and links to the setting | Documented |
 | 28 | **Security:** /collect stores a `vt_cap_*` transient per visitor id per day (and `vt_rl_*` per IP). Without a persistent object cache these are `wp_options` rows: rotating random ids adds thousands of rows a day (expired ones only purged daily), and the visitors table grows with every fake id. Cheap nuisance / DB-bloat attack, not a takeover | Open: count caps in one bounded store (e.g. a small table or a single per-day option keyed by hash bucket), or only cap ids that already exist |
 | 29 | **Security:** capture.js copies UTM values from the URL straight into the hidden `vt_first_*` / `vt_last_*` CRM fields. A crafted link can push HTML/script text into Pardot/HubSpot records (stored XSS there depends on how the CRM renders it) | Resolved in 0.8.2: `getAttribution()` strips tags and control characters, collapses whitespace and caps values (255; landing/referrer 2000) before any field or iframe URL is filled. Verified with a crafted `<img onerror>` link |
-| 30 | **Security:** the form handler (`Vantage_Forms::handle`) accepts any `vt_anon_id` up to 64 chars, while /collect requires a UUID v4. A crafted form post can create oddly shaped visitor rows | Open: reuse `Vantage_REST::UUID_RE`; quick fix |
+| 30 | **Security:** the form handler (`Vantage_Forms::handle`) accepts any `vt_anon_id` up to 64 chars, while /collect requires a UUID v4. A crafted form post can create oddly shaped visitor rows | Resolved in 0.8.3: `handle()` requires `Vantage_REST::UUID_RE` (lower-cased first). Tested in `tests/php/ingest-test.php` |
 | 31 | **Privacy (register #19):** the option-stored pepper sits in the same DB as the hashes, so a stolen DB lets an attacker test guessed emails against them. "No email stored" is true; "anonymous" is not | Open: push sites to `VANTAGE_PEPPER` in wp-config (settings-page prompt, Phase 6); keep the "pseudonymous" wording |
 | 32 | **Privacy (register #20):** `landing_url`, `referrer` and `utm_*` are stored as received; people put emails and names in URLs, breaking the no-PII promise | Open: strip email-like values and known PII params on capture (client and server) |
 | 33 | **Privacy (register #21):** capture fires before any consent banner is answered | Open, Phase 6: consent-mode hook (wait for a consent signal / integrate CMPs) |
 | 35 | Elementor Pro and Gravity Forms hooks are untested against the real plugins (paid; no license here). Elementor's handler passed a stand-in `Form_Record` test (email picked by field type, `post:widget` id) | Open: test with a licensed install before claiming support |
 | 36 | CRM pass-through fields (`vt_first_*` / `vt_last_*`) are only filled when the form input's `name` matches, which works in CF7 and Fluent. Gravity (`input_N`), WPForms (`wpforms[fields][N]`), Formidable (`item_meta[N]`), Ninja and Elementor (`form_fields[id]`) rename inputs. Attribution itself is unaffected | Resolved in 0.8.2: fields also match on `name$="[k]"`, `id` = k / ends `-k` / `_k`, class k on the input, or class k on a wrapper with exactly one input; Ninja by Field Key on its JS model. Verified in CF7, Fluent, Formidable, WPForms, Ninja and Elementor/Gravity-style markup |
+| 37 | capture.js sent the whole unsent backlog in one request, but the server keeps 20 touches per request, and the client then marked all of them sent: touches past 20 were lost. A large backlog could also exceed the browser's 64 KB keepalive limit and fail on every page | Resolved in 0.8.3: batches of up to 20 touches and under 60 KB, sent one after another; values cut to the server's lengths at capture. Test proven against the old code (stored 20 of 45; now 45 of 45). Historic data: only visitors with more than 20 unsent touches at once (rare) lost touches; can't be backfilled |
 | 34 | **Security:** no dedicated line-by-line security review has been done yet (the 2026-11-26 assessment was informed, not an audit). `/security-review` failed because `origin/HEAD` isn't set in this repo | Open, **pre-ship**: run `git remote set-head origin main`, then `/security-review` (or `/code-review` at high) from the plugin folder |
 
 ## Test environment
@@ -441,7 +456,7 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   quick wins (#17 UTM case-normalizing) and Tier 4 (#20 PII in URLs, #21 consent).
 - **Security / privacy (2026-11-26 assessment):** WP-side basics are solid
   (capabilities + nonces on admin actions, prepared SQL, escaped output, XSS probe
-  inert). Open: #20 forged requests, #28 transient/DB bloat, #30 form-path id check, #31 pepper location, #32 PII in URLs,
+  inert). Open: #20 forged requests, #28 transient/DB bloat, #31 pepper location, #32 PII in URLs,
   #33 consent, #34 formal review before a paying client.
 - **Roadmap ideas:** `docs/internal/ROADMAP.md` (agent API, coverage, trust,
   data out, findings, privacy; priorities P1-P3) and
@@ -449,11 +464,9 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   review). `docs/internal/` is gitignored on purpose: the repo is public and these
   hold strategy and unreported competitor bugs. They exist on the dev machine only.
 - **Tier 1 brief reconciliation** (`VANTAGE_TIER1_FIXES.md`, external doc set):
-  0.8.0 already covers most of it by different means. Still open from that brief:
-  exclude logged-in staff from capture; replace the hand-rolled bot list with the
-  maintained crawler-user-agents list (`includes/data/crawler-patterns.php` +
-  LICENSE generated 2026-11-29, NOT wired in yet); a payload size cap on /collect;
-  strip PII from stored UTMs and URLs (#32); the form-path UUID check (#30).
+  0.8.0 already covers most of it by different means; 0.8.3 did staff exclusion,
+  the maintained bot list, the /collect body cap and the form-path UUID check (#30).
+  Still open from that brief: strip PII from stored UTMs and URLs (#32, Phase 6).
   Kept deliberately different: `fbclid` = `facebook / social` (the brief says
   paid_social, but fbclid is on organic clicks too).
 - **Open decision: the brief's bootstrap endpoint** (`/hello` minting a signed

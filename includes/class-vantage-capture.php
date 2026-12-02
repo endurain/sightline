@@ -22,7 +22,38 @@ class Vantage_Capture {
 		add_filter( 'wp_inline_script_attributes', array( __CLASS__, 'exclude_inline_from_optimizers' ) );
 	}
 
+	/**
+	 * Logged-in staff are not visitors: their clicks and test submissions would
+	 * skew the reports. Default: anyone who can edit posts. Customers and
+	 * subscribers are still tracked.
+	 *
+	 * @return bool
+	 */
+	public static function exclude_current_user() {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+		$user = wp_get_current_user();
+		/**
+		 * Filter whether this logged-in user is excluded from capture.
+		 *
+		 * @param bool    $exclude Default: user can edit_posts.
+		 * @param WP_User $user    Current user.
+		 */
+		return (bool) apply_filters( 'vantage_exclude_user', user_can( $user, 'edit_posts' ), $user );
+	}
+
 	public static function enqueue() {
+		if ( self::exclude_current_user() ) {
+			// No capture, and mark this browser so later logged-out visits by the
+			// same person are skipped too (capture.js checks the marker). Static
+			// text, and logged-in pages aren't served from page caches.
+			wp_register_script( 'vantage-optout', false, array(), VANTAGE_VERSION, true );
+			wp_enqueue_script( 'vantage-optout' );
+			wp_add_inline_script( 'vantage-optout', "try{localStorage.setItem('vt_optout','1')}catch(e){document.cookie='vt_optout=1; path=/; max-age=31536000; SameSite=Lax'}" );
+			return;
+		}
+
 		wp_enqueue_script(
 			'vantage-capture',
 			VANTAGE_URL . 'assets/js/capture.js',

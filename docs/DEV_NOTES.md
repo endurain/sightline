@@ -152,6 +152,21 @@ assets/vendor/echarts/                ECharts 6.1.0 + LICENSE/NOTICE files
 docs/                                 this folder
 ```
 
+## Bot list
+
+`includes/data/crawler-patterns.php` is generated from the crawler-user-agents
+project (MIT; `crawler-patterns-LICENSE`). To update:
+
+1. Download a release: `npm pack crawler-user-agents@<version>` (or the JSON
+   from GitHub) and unpack it.
+2. `php tools/generate-crawler-patterns.php package/crawler-user-agents.json <version>`
+3. Run `php tests/php/bots-test.php`. A new pattern that matches a real browser
+   fails a "person:" check; add it to `Vantage_Bots::LIST_EXCLUDE` with a comment.
+
+## Tests
+
+See `tests/README.md`. `sh tests/run.sh` with the env vars set.
+
 ## Conventions
 
 - Tables via `Vantage_Schema::table('visitors')`.

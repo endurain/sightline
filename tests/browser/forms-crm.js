@@ -56,7 +56,8 @@ const CASES = [
       const src = await page.$eval('#form-field-vt_first_utm_source', e => e.value);
       const camp = await page.$eval('#form-field-vt_last_utm_campaign', e => e.value);
       check('sanitize: tags and control chars stripped', src === 'Spring Sale', JSON.stringify(src));
-      check('sanitize: length capped at 255', camp.length === 255, String(camp.length));
+      // capture.js keeps UTMs at the server's 191 chars; the CRM-field cap (255) is a backstop.
+      check('sanitize: long values cut (191, as stored)', camp.length === 191, String(camp.length));
       await ctx.close();
     }
   } finally {

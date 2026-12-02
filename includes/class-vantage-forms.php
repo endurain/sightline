@@ -311,13 +311,11 @@ class Vantage_Forms {
 		if ( null === $anon_id ) {
 			$anon_id = isset( $_POST['vt_anon_id'] ) ? wp_unslash( $_POST['vt_anon_id'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 		}
-		$anon_id = is_string( $anon_id ) ? sanitize_text_field( $anon_id ) : '';
-		$anon_id = preg_replace( '/[^A-Za-z0-9\-]/', '', (string) $anon_id );
-		$anon_id = substr( $anon_id, 0, 64 );
+		$anon_id = is_string( $anon_id ) ? strtolower( trim( $anon_id ) ) : '';
 
-		if ( '' === $anon_id ) {
-			// No visitor id: nothing to attribute to. (capture.js didn't run,
-			// or the field was stripped.) Logged as a known gap, not an error.
+		// Same rule as /collect: capture.js always makes a UUID v4, so anything
+		// else (missing, stripped, or hand-crafted) is not attributed.
+		if ( ! preg_match( Vantage_REST::UUID_RE, $anon_id ) ) {
 			return;
 		}
 
