@@ -20,10 +20,12 @@ class Vantage_Activator {
 	}
 
 	/**
-	 * On deactivation: intentionally leave data and schema intact.
-	 * Teardown happens only on uninstall (Phase 6).
+	 * On deactivation: keep data and schema (teardown happens only on delete,
+	 * see uninstall.php), but stop scheduled jobs. They are scheduled again on
+	 * the first page load after reactivation.
 	 */
 	public static function deactivate() {
-		// No-op by design.
+		wp_clear_scheduled_hook( Vantage_Retention::CRON_HOOK );
+		wp_clear_scheduled_hook( Vantage_Privacy::CRON_HOOK );
 	}
 }

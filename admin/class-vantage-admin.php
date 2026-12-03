@@ -5,8 +5,10 @@
  *   Vantage > Dashboard  (page=vantage)           Phase 5 attribution dashboard;
  *                                                 rendered by assets/js/dashboard.js
  *                                                 from the /reports/* REST API.
- *   Vantage > Settings   (page=vantage-settings)  table counts, pepper status, iframe
- *                                                 form attribution, demo data.
+ *   Vantage > Settings   (page=vantage-settings)  table counts, privacy (consent,
+ *                                                 retention, erasure, uninstall, pepper),
+ *                                                 iframe form attribution, AI access,
+ *                                                 demo data.
  *
  * @package Vantage
  */
@@ -25,6 +27,8 @@ class Vantage_Admin {
 		add_action( 'admin_post_vantage_save_iframe', array( __CLASS__, 'handle_save_iframe' ) );
 		add_action( 'admin_post_vantage_create_key', array( __CLASS__, 'handle_create_key' ) );
 		add_action( 'admin_post_vantage_revoke_key', array( __CLASS__, 'handle_revoke_key' ) );
+		add_action( 'admin_post_vantage_save_privacy', array( __CLASS__, 'handle_save_privacy' ) );
+		add_action( 'admin_post_vantage_pepper', array( __CLASS__, 'handle_pepper' ) );
 	}
 
 	const DASHBOARD_HOOK = 'toplevel_page_vantage';
@@ -108,7 +112,6 @@ class Vantage_Admin {
 		}
 
 		$counts = self::counts();
-		$pepper = Vantage_Pepper::status();
 
 		// Notices from redirects.
 		if ( isset( $_GET['seeded'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
@@ -137,17 +140,7 @@ class Vantage_Admin {
 				</tbody>
 			</table>
 
-			<h2>Pepper</h2>
-			<p>
-				Status: <strong><?php echo esc_html( ucfirst( $pepper ) ); ?></strong>
-				<?php if ( 'constant' === $pepper ) : ?>
-					&mdash; defined in wp-config (strongest isolation).
-				<?php elseif ( 'database' === $pepper ) : ?>
-					&mdash; stored in options with autoload off.
-				<?php else : ?>
-					&mdash; not set yet.
-				<?php endif; ?>
-			</p>
+			<?php self::render_privacy(); ?>
 
 			<h2>Iframe form attribution</h2>
 			<p style="max-width:640px">
@@ -219,6 +212,190 @@ class Vantage_Admin {
 			</form>
 		</div>
 		<?php
+	}
+
+	/** Settings section: consent, retention, erasure, uninstall, pepper (Phase 6). */
+	private static function render_privacy() {
+		$saved   = isset( $_GET['privacy_saved'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		$pmsg    = isset( $_GET['pepper'] ) ? sanitize_key( $_GET['pepper'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		$mode    = Vantage_Consent::mode();
+		$cat     = Vantage_Consent::category();
+		$api     = Vantage_Consent::api_active();
+		$days    = Vantage_Retention::days();
+		$last    = get_option( 'vantage_retention_last' );
+		$keep    = (bool) get_option( 'vantage_keep_data' );
+		$pstate  = Vantage_Pepper::check();
+		$stored  = Vantage_Pepper::stored();
+		$line    = $stored ? "define( 'VANTAGE_PEPPER', '" . $stored . "' );" : '';
+		?>
+		<h2 id="vantage-privacy">Privacy</h2>
+		<?php if ( $saved ) : ?>
+			<div class="notice notice-success inline"><p>Privacy settings saved.</p></div>
+		<?php endif; ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="vantage_save_privacy">
+			<?php wp_nonce_field( 'vantage_save_privacy' ); ?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row">Consent</th>
+					<td>
+						<fieldset>
+							<label><input type="radio" name="consent_mode" value="auto" <?php checked( 'auto', $mode ); ?>>
+								Follow the consent banner if there is one (recommended)</label><br>
+							<label><input type="radio" name="consent_mode" value="require" <?php checked( 'require', $mode ); ?>>
+								Always wait for consent</label><br>
+							<label><input type="radio" name="consent_mode" value="off" <?php checked( 'off', $mode ); ?>>
+								Ignore consent signals</label>
+						</fieldset>
+						<p class="description" style="max-width:640px">
+							<?php if ( $api ) : ?>
+								The WP Consent API is active, so Vantage follows your consent banner: nothing is stored or sent until the visitor agrees.
+							<?php else : ?>
+								No consent banner that uses the WP Consent API was found, so Vantage captures every visitor unless you pick "Always wait".
+								Most banners (Complianz, CookieYes and others) report through the free WP Consent API plugin.
+								Other banners can call <code>window.vantageConsent = true</code> when the visitor agrees.
+							<?php endif; ?>
+						</p>
+						<p>
+							<label for="consent_category">Consent category Vantage needs</label>
+							<select id="consent_category" name="consent_category">
+								<option value="statistics" <?php selected( 'statistics', $cat ); ?>>Statistics</option>
+								<option value="marketing" <?php selected( 'marketing', $cat ); ?>>Marketing</option>
+							</select>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="retention_days">Keep data for</label></th>
+					<td>
+						<select id="retention_days" name="retention_days">
+							<?php foreach ( Vantage_Retention::CHOICES as $d => $label ) : ?>
+								<option value="<?php echo esc_attr( $d ); ?>" <?php selected( $d, $days ); ?>><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description" style="max-width:640px">
+							Visits and form submissions older than this are deleted once a day. Reports for older dates will be empty.
+							<?php if ( is_array( $last ) && ! empty( $last['time'] ) ) : ?>
+								Last run <?php echo esc_html( human_time_diff( strtotime( $last['time'] ) ) ); ?> ago:
+								<?php echo esc_html( number_format_i18n( (int) $last['touches'] ) ); ?> visits and
+								<?php echo esc_html( number_format_i18n( (int) $last['conversions'] ) ); ?> submissions deleted.
+							<?php endif; ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">When the plugin is deleted</th>
+					<td>
+						<label><input type="checkbox" name="keep_data" value="1" <?php checked( $keep ); ?>>
+							Keep Vantage's data (otherwise all of it is removed)</label>
+					</td>
+				</tr>
+			</table>
+			<?php submit_button( 'Save privacy settings' ); ?>
+		</form>
+
+		<h3>Requests from a person</h3>
+		<p style="max-width:640px">
+			To delete or export what Vantage holds about someone, use WordPress's
+			<a href="<?php echo esc_url( admin_url( 'erase-personal-data.php' ) ); ?>">Erase Personal Data</a> and
+			<a href="<?php echo esc_url( admin_url( 'export-personal-data.php' ) ); ?>">Export Personal Data</a>
+			tools with their email address. Vantage finds them by the same one-way hash it uses for form submissions.
+			Visits from a device they never submitted a form on can't be linked to the email.
+		</p>
+
+		<h3>Pepper</h3>
+		<p style="max-width:640px">
+			The pepper is the secret Vantage mixes into each email before hashing it, so
+			stored hashes can't be matched against lists of known emails.
+		</p>
+		<?php if ( 'dropped' === $pmsg ) : ?>
+			<div class="notice notice-success inline"><p>The database copy of the pepper was removed.</p></div>
+		<?php elseif ( 'accepted' === $pmsg ) : ?>
+			<div class="notice notice-success inline"><p>The current pepper is now the one Vantage checks against.</p></div>
+		<?php endif; ?>
+
+		<?php if ( 'constant' === $pstate ) : ?>
+			<p><strong>Stored in wp-config.php.</strong> This is the recommended setup.</p>
+		<?php elseif ( 'both' === $pstate ) : ?>
+			<p><strong>Stored in wp-config.php</strong>, and a copy is still in the database.
+				Remove the copy so a stolen database doesn't include it.</p>
+			<?php self::pepper_button( 'drop', 'Remove the database copy' ); ?>
+		<?php elseif ( 'database' === $pstate ) : ?>
+			<div class="notice notice-warning inline" style="max-width:640px">
+				<p><strong>Stored in the database, next to the hashes.</strong> It works, but anyone with a copy
+					of the database has both. Move it to <code>wp-config.php</code> if your host allows it:</p>
+				<ol>
+					<li>Add this line to <code>wp-config.php</code>, above "That's all, stop editing". Use exactly this value: a different one breaks matching for everyone already recorded.
+						<details><summary>Show the line</summary><p><input type="text" readonly class="large-text code" value="<?php echo esc_attr( $line ); ?>" onclick="this.select()"></p></details>
+					</li>
+					<li>Reload this page and click "Remove the database copy".</li>
+				</ol>
+			</div>
+		<?php elseif ( 'mismatch' === $pstate ) : ?>
+			<div class="notice notice-error inline" style="max-width:640px">
+				<p><strong>The VANTAGE_PEPPER in wp-config.php is different from the one Vantage was using.</strong>
+					New form submissions won't match the people already recorded, so one person can be counted twice.
+					Erasure requests still find both. To fix it, set wp-config.php to the original value:</p>
+				<details><summary>Show the line</summary><p><input type="text" readonly class="large-text code" value="<?php echo esc_attr( $line ); ?>" onclick="this.select()"></p></details>
+			</div>
+		<?php else : ?>
+			<div class="notice notice-error inline" style="max-width:640px">
+				<p><strong>The pepper has changed, and the original is no longer on this site.</strong>
+					This happens when VANTAGE_PEPPER is removed from or edited in wp-config.php after the database copy was deleted.
+					Put the original line back in wp-config.php if you have it. Until then, people recorded before the change
+					can't be matched to new submissions or found by erasure requests.</p>
+				<p>If the original is lost, accept the current pepper to clear this warning.</p>
+				<?php self::pepper_button( 'accept', 'Accept the current pepper' ); ?>
+			</div>
+		<?php endif; ?>
+		<?php
+	}
+
+	/**
+	 * @param string $op    drop | accept.
+	 * @param string $label Button text.
+	 */
+	private static function pepper_button( $op, $label ) {
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="vantage_pepper">
+			<input type="hidden" name="op" value="<?php echo esc_attr( $op ); ?>">
+			<?php wp_nonce_field( 'vantage_pepper' ); ?>
+			<button class="button"><?php echo esc_html( $label ); ?></button>
+		</form>
+		<?php
+	}
+
+	public static function handle_save_privacy() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.' );
+		}
+		check_admin_referer( 'vantage_save_privacy' );
+		$mode = isset( $_POST['consent_mode'] ) ? sanitize_key( wp_unslash( $_POST['consent_mode'] ) ) : 'auto';
+		$cat  = isset( $_POST['consent_category'] ) ? sanitize_key( wp_unslash( $_POST['consent_category'] ) ) : 'statistics';
+		update_option( Vantage_Consent::OPT_MODE, in_array( $mode, Vantage_Consent::MODES, true ) ? $mode : 'auto' );
+		update_option( Vantage_Consent::OPT_CATEGORY, in_array( $cat, Vantage_Consent::CATEGORIES, true ) ? $cat : 'statistics' );
+		Vantage_Retention::set_days( isset( $_POST['retention_days'] ) ? (int) $_POST['retention_days'] : 0 );
+		update_option( 'vantage_keep_data', empty( $_POST['keep_data'] ) ? 0 : 1, false );
+		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings&privacy_saved=1#vantage-privacy' ) );
+		exit;
+	}
+
+	public static function handle_pepper() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.' );
+		}
+		check_admin_referer( 'vantage_pepper' );
+		$op  = isset( $_POST['op'] ) ? sanitize_key( wp_unslash( $_POST['op'] ) ) : '';
+		$msg = '';
+		if ( 'drop' === $op && Vantage_Pepper::drop_db_copy() ) {
+			$msg = 'dropped';
+		} elseif ( 'accept' === $op && 'changed' === Vantage_Pepper::check() ) {
+			Vantage_Pepper::accept_current();
+			$msg = 'accepted';
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings&pepper=' . $msg . '#vantage-privacy' ) );
+		exit;
 	}
 
 	/** Settings section: API keys for the AI assistant endpoint. */

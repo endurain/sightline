@@ -59,6 +59,10 @@ class Vantage_MCP {
 	 * @return WP_REST_Response
 	 */
 	public static function handle( $request ) {
+		// Some hosts set serialize_precision = 17, which makes json_encode print
+		// 2.08 as 2.0800000000000001. -1 (PHP's default) prints the shortest
+		// exact form. Only this request is affected.
+		ini_set( 'serialize_precision', '-1' ); // phpcs:ignore WordPress.PHP.IniSet
 		/**
 		 * Filter whether the endpoint may be used over plain http. Default: only
 		 * on sites whose environment type is local or development.

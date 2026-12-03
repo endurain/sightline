@@ -5,13 +5,16 @@ touches, stores them first-party, ties repeat visits to a hashed identity (email
 is hashed with a server-side pepper, then discarded), and will visualize the path
 to conversion.
 
-**Status: v0.9.0, Phases 0–5 built, plus Tier 1 hardening (cache-safe ingestion, Safari-safe visitor id, click-id channels, bot filtering, timezone, ingestion checks).** Capture, REST ingestion, form integration
+**Status: v0.10.0, Phases 0–6 built (Phase 6 without a per-form tracking choice), plus Tier 1 hardening (cache-safe ingestion, Safari-safe visitor id, click-id channels, bot filtering, timezone, ingestion checks).** Capture, REST ingestion, form integration
 with identity resolution (Contact Form 7, WPForms, Formidable, Fluent Forms and
 Ninja Forms verified; Gravity Forms and Elementor Pro wired but not yet verified), iframe form attribution
 for Pardot/HubSpot embeds, and the reporting API (attribution, Sankey data,
 traffic and drop-off) at `/wp-json/vantage/v1/reports/*`, and the admin
 dashboard (Vantage > Dashboard: Sankey of the path to conversion, plus traffic
-and drop-off for visitors who never converted). See `docs/BUILD_LOG.md` for status and test results.
+and drop-off for visitors who never converted), an AI assistant endpoint (MCP),
+and privacy controls (consent mode with the WP Consent API, data retention,
+erasure and export through WordPress's privacy tools, clean uninstall). See
+`docs/BUILD_LOG.md` for status and test results.
 
 ## Install (local testing)
 
@@ -41,10 +44,12 @@ and drop-off for visitors who never converted). See `docs/BUILD_LOG.md` for stat
 
 - By default the pepper is generated on activation and stored as an autoload=off
   option (works on locked-down hosts like WP Engine).
-- For stronger isolation on hosts that allow wp-config edits, define:
-  `define( 'VANTAGE_PEPPER', 'your-long-random-string' );`
-  The plugin prefers the constant when present.
-- Changing the pepper breaks historical identity matching. Treat it as permanent.
+- For stronger isolation on hosts that allow wp-config edits, move it to
+  `define( 'VANTAGE_PEPPER', '...' );` using the exact current value
+  (Vantage > Settings > Privacy shows the line), then remove the database copy
+  there. The plugin prefers the constant when present.
+- Changing the pepper breaks historical identity matching. Vantage keeps a
+  fingerprint of the pepper that made the stored hashes and warns on a change.
 
 ## Third-party code
 
@@ -54,5 +59,4 @@ and drop-off for visitors who never converted). See `docs/BUILD_LOG.md` for stat
 
 ## What's next
 
-- Phase 6: privacy, settings, retention, deletion.
 - Phase 7 (parked): hosted dashboard / SaaS.

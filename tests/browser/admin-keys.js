@@ -21,7 +21,7 @@ const { SITE, sleep, check, done, launch, newVisitor, php } = require('./lib');
     const name = 'UI test ' + Date.now();
     await page.type('#vantage_key_name', name);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form input[value=vantage_create_key] ~ button')]);
-    const key = await page.$eval('input[readonly].code', e => e.value).catch(() => '');
+    const key = await page.$eval('#vantage-ai ~ .notice input[readonly].code', e => e.value).catch(() => '');
     check('new key shown once after creating', /^vtk_[0-9a-f]{40}$/.test(key), key.slice(0, 10));
     check('key is not in the page URL', !page.url().includes(key));
     const listed = await page.evaluate(n => [...document.querySelectorAll('#vantage-ai ~ table tbody tr')].some(tr => tr.textContent.includes(n)), name);
@@ -31,7 +31,7 @@ const { SITE, sleep, check, done, launch, newVisitor, php } = require('./lib');
     check('the shown key works', r.status === 200, String(r.status));
 
     await page.reload({ waitUntil: 'load' });
-    check('key not shown again on reload', !(await page.$('input[readonly].code')));
+    check('key not shown again on reload', !(await page.$('#vantage-ai ~ .notice input[readonly].code')));
     const used = await page.evaluate(n => { const tr = [...document.querySelectorAll('#vantage-ai ~ table tbody tr')].find(t => t.textContent.includes(n)); return tr ? tr.children[3].textContent : ''; }, name);
     check('last used updated', /ago/.test(used), used);
 

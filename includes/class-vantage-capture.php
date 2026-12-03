@@ -90,6 +90,8 @@ class Vantage_Capture {
 					 */
 					// Query parameters capture.js drops from URLs before storing (#32).
 					'piiParams'            => Vantage_Privacy::pii_params(),
+					// Wait for consent before capturing (#33).
+					'consent'              => Vantage_Consent::client_config(),
 					'extraIgnoreReferrers' => array_values( array_filter( array_map( 'strval', (array) apply_filters( 'vantage_ignore_referrers', array() ) ) ) ),
 				)
 			)

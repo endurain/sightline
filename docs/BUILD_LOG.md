@@ -13,7 +13,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 3 | Forms + identity resolution + iframe attribution | Done (pass 1 forms/identity, pass 2 iframe attribution) | Yes — pass 1: CF7 + WPForms; pass 2: 14/14 headless-Chrome checks with stubbed Pardot/HubSpot (2026-11-19). Not yet tried against a live Pardot/HubSpot account; Gravity Forms not tested |
 | 4 | Reporting backend (incl. traffic/drop-off) | Done | Yes — 51/51 fixture assertions; all 423 seed conversions match raw SQL; REST auth/validation checked (2026-11-20) |
 | 5 | Admin dashboard (Sankey + traffic view) | Done | Yes: 23/23 headless-Chrome checks (tiles/Sankey/traffic match the API under every filter, fold keeps column totals, XSS probe inert) + 19/19 filter-API checks vs raw SQL (2026-11-24) |
-| 6 | Privacy, settings, retention, deletion | Not started | — |
+| 6 | Privacy, settings, retention, deletion | Done (0.10.0), except a per-form tracking choice (#45) | Yes: `data-rights-test.php` 41 checks (retention, erasure/export, pepper states, uninstall), `consent-client.js` 26 browser checks against the WP Consent API 2.1.0 with a simulated banner, `admin-privacy.js` 12 (2026-12-03). Each new test shown to fail against deliberately broken code. Real banners (Complianz, CookieYes) not yet tried (#46) |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
 | A1 | AI assistant endpoint (MCP server, API keys) | Done (0.9.0), v1: API keys | Yes: official MCP SDK client 29 checks, PHP 10, settings UI 10 (2026-12-02). Not yet tried from Claude/ChatGPT apps against a public HTTPS site (#38) |
@@ -21,7 +21,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.9.0
+## Current version: 0.10.0
 
 ## Decisions log
 
@@ -244,6 +244,33 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
     `before:submit` event. No form edits, cache-safe, and a no-op when
     capture.js didn't run. Attached on `nf_display_enqueue_scripts`, not
     `wp_footer`: on block themes NF's scripts print in the head, before the footer.
+- **Consent (Phase 6, #33).** Decided in the browser, never on the server: pages
+  are cached, so the server can't know each visitor's choice. Standard: the WP
+  Consent API (one integration covers the banners that support it), plus a plain
+  JS signal (`window.vantageConsent` / `vantage:consent`) for banners that don't.
+  Default mode "auto" follows the API when present and changes nothing on sites
+  without it, so upgrading never stops capture silently. Default category
+  "statistics" (first-party, pseudonymous, like site analytics); owners can pick
+  "marketing". Before consent: no storage, no id cookie, no request, no form field
+  (so no conversion either). Withdrawal deletes the browser copy; server data is
+  left to retention and erasure requests.
+- **Retention (Phase 6).** Fixed choices (3 months to 3 years, or forever), not a
+  free number: fewer ways to delete data by typo. Default forever, so an upgrade
+  never deletes anything. Batched deletes so a first purge on a big site can't
+  time out.
+- **Erasure and export (Phase 6).** Plugged into WordPress's own privacy tools
+  instead of a Vantage form: they verify the request with the person, keep a log,
+  and are what agencies and DPOs already use.
+- **Pepper move (#31).** No automatic move: the owner pastes the exact current
+  value into wp-config.php, then removes the database copy with a button that
+  only works once the two match. A fingerprint (16-hex HMAC, reveals nothing
+  usable) of the pepper that made the stored hashes detects a mismatch or a lost
+  pepper, and erasure checks every candidate pepper so a mismatch can't hide a
+  person. The value is in the Settings page source (a collapsed field) while it's
+  in the database; accepted, since an admin can read the database anyway.
+- **Uninstall (Phase 6).** Deleting the plugin deletes its data by default
+  (WordPress tells the user "and its data"); a "keep data" box opts out.
+  Deactivating deletes nothing.
 
 ## Issues log
 
@@ -279,14 +306,23 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 28 | **Security:** /collect stores a `vt_cap_*` transient per visitor id per day (and `vt_rl_*` per IP). Without a persistent object cache these are `wp_options` rows: rotating random ids adds thousands of rows a day (expired ones only purged daily), and the visitors table grows with every fake id. Cheap nuisance / DB-bloat attack, not a takeover | Open: count caps in one bounded store (e.g. a small table or a single per-day option keyed by hash bucket), or only cap ids that already exist |
 | 29 | **Security:** capture.js copies UTM values from the URL straight into the hidden `vt_first_*` / `vt_last_*` CRM fields. A crafted link can push HTML/script text into Pardot/HubSpot records (stored XSS there depends on how the CRM renders it) | Resolved in 0.8.2: `getAttribution()` strips tags and control characters, collapses whitespace and caps values (255; landing/referrer 2000) before any field or iframe URL is filled. Verified with a crafted `<img onerror>` link |
 | 30 | **Security:** the form handler (`Vantage_Forms::handle`) accepts any `vt_anon_id` up to 64 chars, while /collect requires a UUID v4. A crafted form post can create oddly shaped visitor rows | Resolved in 0.8.3: `handle()` requires `Vantage_REST::UUID_RE` (lower-cased first). Tested in `tests/php/ingest-test.php` |
-| 31 | **Privacy (register #19):** the option-stored pepper sits in the same DB as the hashes, so a stolen DB lets an attacker test guessed emails against them. "No email stored" is true; "anonymous" is not | Open: push sites to `VANTAGE_PEPPER` in wp-config (settings-page prompt, Phase 6); keep the "pseudonymous" wording |
+| 31 | **Privacy (register #19):** the option-stored pepper sits in the same DB as the hashes, so a stolen DB lets an attacker test guessed emails against them. "No email stored" is true; "anonymous" is not | Resolved in 0.10.0 as far as a plugin can: Settings > Privacy shows the exact wp-config line, then removes the database copy once they match; warns on a mismatch or a lost pepper. Hosts that forbid wp-config edits keep it in the database (documented). Keep the "pseudonymous" wording |
 | 32 | **Privacy (register #20):** `landing_url`, `referrer` and `utm_*` are stored as received; people put emails and names in URLs, breaking the no-PII promise | Resolved in 0.8.4 (`Vantage_Privacy`): URLs lose the fragment and PII / contact-token / secret query params (filter `vantage_pii_params`) and any param with an email; emails in paths and UTM / click-id values become `[email]`; referrers keep host + path only. Applied in capture.js and on the server; old rows scrubbed by a background cron job. Not caught: names or phone numbers in free text or under unlisted params |
-| 33 | **Privacy (register #21):** capture fires before any consent banner is answered | Open, Phase 6: consent-mode hook (wait for a consent signal / integrate CMPs) |
+| 33 | **Privacy (register #21):** capture fires before any consent banner is answered | Resolved in 0.10.0: consent mode (auto / require / off) via the WP Consent API or a JS signal; nothing stored, sent or added to forms before consent; withdrawal clears the browser. Tested with a simulated banner; real banners #46 |
 | 35 | Elementor Pro and Gravity Forms hooks are untested against the real plugins (paid; no license here). Elementor's handler passed a stand-in `Form_Record` test (email picked by field type, `post:widget` id) | Open: test with a licensed install before claiming support |
 | 36 | CRM pass-through fields (`vt_first_*` / `vt_last_*`) are only filled when the form input's `name` matches, which works in CF7 and Fluent. Gravity (`input_N`), WPForms (`wpforms[fields][N]`), Formidable (`item_meta[N]`), Ninja and Elementor (`form_fields[id]`) rename inputs. Attribution itself is unaffected | Resolved in 0.8.2: fields also match on `name$="[k]"`, `id` = k / ends `-k` / `_k`, class k on the input, or class k on a wrapper with exactly one input; Ninja by Field Key on its JS model. Verified in CF7, Fluent, Formidable, WPForms, Ninja and Elementor/Gravity-style markup |
 | 37 | capture.js sent the whole unsent backlog in one request, but the server keeps 20 touches per request, and the client then marked all of them sent: touches past 20 were lost. A large backlog could also exceed the browser's 64 KB keepalive limit and fail on every page | Resolved in 0.8.3: batches of up to 20 touches and under 60 KB, sent one after another; values cut to the server's lengths at capture. Test proven against the old code (stored 20 of 45; now 45 of 45). Historic data: only visitors with more than 20 unsent touches at once (rare) lost touches; can't be backfilled |
 | 38 | The AI endpoint is tested with the official MCP SDK client against the http dev site, but not yet from Claude.ai / ChatGPT / Claude Desktop against a public HTTPS site, and the web apps' connector screens need OAuth (v2) | Open: test on a staging site with HTTPS; build OAuth when a customer needs the web apps |
 | 34 | **Security:** no dedicated line-by-line security review has been done yet (the 2026-11-26 assessment was informed, not an audit). `/security-review` failed because `origin/HEAD` isn't set in this repo | Open, **pre-ship**: run `git remote set-head origin main`, then `/security-review` (or `/code-review` at high) from the plugin folder |
+| 39 | **Testing gap:** `tests/` only runs on the dev machine against a live Local site. Nothing runs on push, so a break is caught only if someone runs `run.sh` | Open: GitHub Actions job (WordPress + MySQL service, the PHP tests at least; browser tests if practical) |
+| 40 | **Testing gap:** only PHP 8.2 + current WordPress are tested. The plugin header claims PHP 7.4+ and WP 6.0+; nothing checks those (e.g. a PHP 8-only function would break 7.4 sites) | Open: CI matrix over PHP 7.4 / 8.1 / 8.3 and WP 6.0 / latest, or raise the stated minimums |
+| 42 | Found while testing consent (0.10.0 dev): after consent was withdrawn, any call to the browser API (`Vantage.sync()`, `getAnonId()`) re-created the `vt_anon` id cookie, because reading the id creates one when missing. Nothing was sent, but a withdrawn visitor got a new identifier | Resolved in 0.10.0: no id is created while capture isn't active; `Vantage.sync()` is a no-op then. Caught by `tests/browser/consent-client.js` ("next page without a signal stays off") |
+| 47 | Found in self-review (0.10.0 dev): the first consent build made capture.js depend on the WP Consent API's script handle so it ran first. If any plugin deregisters that handle (some banners ship their own copy), WordPress silently drops every script that depends on it, so capture would stop with no error | Resolved before commit: no dependency; config `consent.api` tells capture.js to decide at DOMContentLoaded when the API's script (printed later) isn't loaded yet. Test checks capture.js prints first and the opt-in cases still pass |
+| 43 | Consent: a visitor who agrees only after moving to another page loses the landing page's campaign (nothing may be stored before consent, so it can't be carried over) | Known limit, documented in the user guide |
+| 44 | Consent: Google Consent Mode signals (`gtag('consent', ...)`, e.g. from banners that only speak Google's API) are not read. Such sites must use "Always wait" plus `window.vantageConsent` | Open: read `analytics_storage` / `ad_storage` from the dataLayer if customers ask |
+| 45 | Phase 6 plan listed "which forms to track" in Settings; not built (every supported form plugin is tracked) | Open, build on demand |
+| 46 | Consent tested against the WP Consent API 2.1.0 with a simulated banner (the test calls the API's own `wp_set_consent` and sets `wp_consent_type`, as banners do), not against Complianz / CookieYes themselves. WP Consent API plugin is installed but inactive on the dev site | Open, **pre-ship**: install one real banner, check allow / deny / region opt-out |
+| 41 | **Testing gap:** no upgrade test. Nothing checks that updating from an older version keeps data and settings, runs migrations once, and leaves cron jobs scheduled. Phase 6 changes stored data (retention, erasure), raising the stakes | Open: test that installs the previous tagged version with data, upgrades in place, and checks rows, options and cron |
 
 ## Test environment
 
@@ -446,6 +482,28 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
 - [ ] Check in a real browser at your usual screen size (all checks so far ran
       headless).
 
+### Phase 6 privacy controls (0.10.0): VERIFIED 2026-12-03
+- [x] Retention: only rows older than the window; emptied visitors removed; a
+      visitor with a kept conversion stays; 5,051 rows deleted past one batch;
+      real data untouched; daily job scheduled / unscheduled with the setting.
+- [x] Erasure and export through WordPress's privacy tools: both devices, other
+      people untouched, case and spaces ignored, no email or hash in the export,
+      repeat finds nothing.
+- [x] Pepper: database / both / constant / mismatch / changed detected; copy
+      removable only when matching; erasure works under a mismatched wp-config
+      pepper; upgrade records the pepper that made the existing hashes.
+- [x] Uninstall on a throwaway table prefix: tables, `vantage_*` options, `vt_` /
+      `vantage_` transients and cron removed, other options kept; "keep data" keeps.
+- [x] Consent in headless Chrome: 26 checks (see tests/README).
+- [x] Settings > Privacy saves, refuses crafted values and logged-out posts.
+- [x] AI endpoint numbers printed short on `serialize_precision = 17` hosts.
+- Proven: each new test fails against broken code (one-batch retention,
+  active-pepper-only erasure, old fingerprint logic: 6 failures; consent gate
+  off: 13 failures; precision fix off: 1 failure).
+- Found and fixed while testing: #42 (withdrawn visitor's id re-created). The
+  existing `admin-keys.js` test picked up the new pepper field instead of the new
+  key (selector scoped to the AI section; product unaffected).
+
 ### Risk register Tier 1 (#1-#6): VERIFIED 2026-11-24 (0.8.0)
 Each fix was attacked, not just exercised. Server checks (PHP, 82), HTTP against
 the live endpoint (30), headless Chrome (17); dashboard (26) and filter (19)
@@ -482,6 +540,10 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   names (rename leftover, fixed in the dev DB).
 
 ## Known gaps / next work
+- **Phase 6 is complete** (0.10.0, 2026-12-03) except the per-form choice (#45).
+  **Next:** test hardening: CI on GitHub (#39), PHP / WP version matrix (#40),
+  upgrade test (#41); then a real consent banner (#46) and the pre-ship blockers
+  (#8, #15, #34).
 - **Phase 5 is complete** (0.7.0) and **Tier 1 of the risk register** (0.8.0).
   **Next:** Phase 6 (privacy, settings, retention, deletion), or the register's
   quick wins (#17 UTM case-normalizing) and Tier 4 (#20 PII in URLs, #21 consent).

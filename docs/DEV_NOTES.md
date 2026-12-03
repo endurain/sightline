@@ -101,13 +101,45 @@ hashed email is written to that visitor row, merging their history. Phase 3.
   never put it in an error message.
 - Pepper: `VANTAGE_PEPPER` constant preferred, else autoload=off option.
 - Rotating the pepper breaks all historical matching. Treat as permanent.
+  `vantage_pepper_check` holds a 16-hex HMAC fingerprint of the pepper that made
+  the stored hashes (set on first use; on upgrade, from the database copy).
+  `Vantage_Pepper::check()` reports database / constant / both / mismatch /
+  changed for the settings page; `candidates()` lists every pepper that may have
+  made stored hashes, and erasure checks all of them.
+
+## Privacy controls (Phase 6)
+
+- **Consent** (`Vantage_Consent`, capture.js `consentGranted()`): decided in the
+  browser (pages are cached). Order: mode `off` -> granted; `window.vantageConsent`
+  boolean; WP Consent API `wp_has_consent(category)` (waits while
+  `waitfor_consent_hook` is set and `wp_consent_type` isn't); else granted unless
+  mode is `require`. Re-evaluated on `wp_listen_for_consent_change`,
+  `wp_consent_type_defined` and `vantage:consent`. Not active = no storage, no
+  id cookie (getAnonId() won't create one), no sync, no form fields; withdrawal
+  clears storage, the id cookie, injected inputs and CRM fields it filled.
+  No script dependency on `wp-consent-api` (a deregistered dependency would make
+  WordPress drop capture.js silently): config `consent.api` tells capture.js the
+  API is active, and it decides at DOMContentLoaded if `wp_has_consent` isn't
+  defined yet (the API's script prints after capture.js). While waiting it fires `vantage:waiting` and sets
+  `window.vantageWaiting`, and iframe-attribution.js releases held iframes at once.
+- **Retention** (`Vantage_Retention`): option `vantage_retention_days` (0 =
+  forever; only `CHOICES` accepted). Daily cron `vantage_retention`, LIMITed
+  DELETE loops of 5,000 (up to 100k rows per table per run, then a follow-up run
+  a minute later). Emptied visitors are removed with NOT EXISTS checks.
+- **Erasure / export** (`Vantage_Erasure`): WordPress's
+  `wp_privacy_personal_data_erasers` / `_exporters`. Email -> hash under every
+  candidate pepper -> visitor rows -> delete or list their touches and conversions.
+- **Uninstall** (`uninstall.php` -> `Vantage_Uninstall`): drops the vt_ tables,
+  deletes `vantage_%` options and `vt_` / `vantage_` transients, clears cron; per
+  site on multisite. Option `vantage_keep_data` keeps everything but cron.
+  Deactivation only clears cron.
 
 ## Capture script rules
 
 - No WordPress references in `capture.js` or `iframe-attribution.js` (code only;
   the explanatory header comment in `capture.js` mentions WordPress by name).
 - Config comes in via `window.VantageConfig` (endpoint, debug, iframe,
-  extraIgnoreReferrers), injected with `wp_localize_script` and filterable with
+  piiParams, consent, extraIgnoreReferrers), injected with `wp_localize_script` and filterable with
   `vantage_capture_config`. Defaults make it run with no config at all.
 - **Nothing per-visitor in the page** (no nonce): pages are served from
   full-page caches. Never add one back.
@@ -124,7 +156,14 @@ hashed email is written to that visitor row, merging their history. Phase 3.
 vantage.php                         main loader, hooks
 includes/
   class-vantage-schema.php          tables (dbDelta)
-  class-vantage-pepper.php          pepper + hash_email
+  class-vantage-pepper.php          pepper + hash_email + change detection (#31)
+  class-vantage-privacy.php         no PII in stored URLs / UTMs (#32) + old-row scrub
+  class-vantage-consent.php         consent mode settings, WP Consent API registration
+  class-vantage-retention.php       retention window + daily purge
+  class-vantage-erasure.php         WordPress privacy tools: erase / export by email
+  class-vantage-uninstall.php       what uninstall.php removes
+  class-vantage-api-keys.php        API keys for the AI endpoint
+  class-vantage-mcp.php             AI assistant endpoint (MCP)
   class-vantage-activator.php       activate/deactivate
   class-vantage-seeder.php          synthetic data
   class-vantage-capture.php         enqueue capture.js + config
@@ -140,8 +179,10 @@ includes/
   class-vantage-rest-admin.php      admin-only /reports/* endpoints
   class-vantage-cli.php             wp vantage seed|clear
 admin/
-  class-vantage-admin.php           Dashboard page + Settings page (counts, pepper,
-                                      iframe settings, demo data); scoped enqueue
+  class-vantage-admin.php           Dashboard page + Settings page (counts, privacy:
+                                      consent / retention / erasure links / uninstall /
+                                      pepper, iframe settings, AI access, demo data)
+uninstall.php                       runs Vantage_Uninstall when the plugin is deleted
 assets/js/
   capture.js                          framework-agnostic capture + form prep
   iframe-attribution.js               framework-agnostic iframe src rewrite + HubSpot fill

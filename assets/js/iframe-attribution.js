@@ -151,8 +151,16 @@
 
 	if (window.Vantage && window.Vantage.getAttribution) {
 		once();
+	} else if (window.vantageWaiting) {
+		// capture.js isn't capturing (no consent yet, opted out): load forms now.
+		started = true;
+		releaseAll();
 	} else {
 		document.addEventListener('vantage:ready', once);
+		// capture.js isn't capturing (no consent yet, opted out): load forms now.
+		document.addEventListener('vantage:waiting', function () {
+			if (!started) { started = true; releaseAll(); }
+		});
 		// capture.js missing or broken: don't hold forms hostage.
 		var kick = function () { setTimeout(function () { if (!started) { started = true; releaseAll(); } }, 1500); };
 		if (document.readyState === 'loading') {

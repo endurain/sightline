@@ -14,6 +14,10 @@
  *     every return visit from another site (organic search, social, referral)
  *   - skips automated browsers, and waits for prerendered pages to be shown
  *   - skips browsers marked as opted out (site staff; ?vantage_optout=1, undo =0)
+ *   - waits for consent where the site requires it (WP Consent API, or the
+ *     site's own signal: window.vantageConsent = true / a vantage:consent event);
+ *     until then it stores nothing, sends nothing and adds no form fields, and
+ *     a withdrawn consent deletes what it stored in this browser
  *   - preserves first touch (list is append-only) and dedupes refreshes
  *   - adds a hidden vt_anon_id field to every form (including forms added later)
  *   - fills any existing vt_first_* / vt_last_* CRM fields with attribution
@@ -31,6 +35,10 @@
 		sentKey: 'vt_sent',        // how many touches have been sent
 		optoutKey: 'vt_optout',    // "1" = never capture in this browser (staff)
 		cookieDays: 365,
+		// auto: follow the WP Consent API if the page has it, else capture.
+		// require: capture only after a consent signal. off: ignore signals.
+		// api: the host has the WP Consent API, whose script may print later.
+		consent: { mode: 'auto', category: 'statistics', api: false },
 		dedupeMinutes: 30,         // identical touch within this window is ignored
 		debug: false,
 		clickIdKeys: [
@@ -110,6 +118,9 @@
 	/* ---- Anonymous visitor id ---- */
 	function getAnonId() {
 		var id = getCookie(cfg.cookieName);
+		// Never create an id while not capturing (no consent, or withdrawn):
+		// the devtools API and add-ons can call this at any time.
+		if (!id && !active) { return null; }
 		if (!id) {
 			id = uuid();
 			setCookie(cfg.cookieName, id, cfg.cookieDays);
@@ -214,7 +225,7 @@
 	 * No endpoint configured => no-op, so this file stays framework-agnostic.
 	 */
 	function sync(anonId) {
-		if (!cfg.endpoint || !window.fetch) { return; }
+		if (!active || !cfg.endpoint || !window.fetch) { return; }
 		var list = getTouches();
 		var sent = getSentCount();
 		// Batches match the server's limits (20 touches, 64 KB body) and the
@@ -375,6 +386,8 @@
 	 * Fill any existing fields that stand for the CRM keys (vt_first_utm_source,
 	 * ...) inside `scope`. Never creates fields and never overwrites a non-empty value.
 	 */
+	var filled = []; // fields this script filled, so a consent withdrawal can empty them
+
 	function fillFields(scope) {
 		scope = scope || document;
 		var attr = getAttribution();
@@ -386,6 +399,7 @@
 				el = els[i];
 				if (el.value) { continue; }
 				el.value = attr[k];
+				filled.push({ el: el, value: attr[k] });
 				// Let form libraries that track their own state notice the change.
 				try {
 					ev = document.createEvent('HTMLEvents');
@@ -417,9 +431,13 @@
 	}
 
 	// Forms added after load (popups, AJAX-rendered embeds) get the same treatment.
-	function watchForms(anonId) {
-		if (!window.MutationObserver) { return; }
+	var watching = false;
+	function watchForms() {
+		if (watching || !window.MutationObserver) { return; }
+		watching = true;
 		new window.MutationObserver(function (mutations) {
+			if (!active) { return; }
+			var anonId = getAnonId();
 			for (var m = 0; m < mutations.length; m++) {
 				var added = mutations[m].addedNodes;
 				for (var i = 0; i < added.length; i++) {
@@ -458,7 +476,7 @@
 
 		// Tie form submissions back to this visitor, and fill CRM fields.
 		prepareForms(document, anonId);
-		watchForms(anonId);
+		watchForms();
 
 		// Deliver any unsent touches to the server (no-op without an endpoint).
 		sync(anonId);
@@ -471,7 +489,7 @@
 		window.Vantage.getAttribution = getAttribution;
 		window.Vantage.fillFields = fillFields;
 		window.Vantage.cleanUrl = cleanUrl;
-		window.Vantage.sync = function () { sync(getAnonId()); };
+		window.Vantage.sync = function () { if (active) { sync(getAnonId()); } };
 		window.Vantage.config = cfg;
 		window.Vantage.reset = function () {
 			try {
@@ -509,19 +527,103 @@
 		return storeGet(cfg.optoutKey) === '1';
 	}
 
+	/* ---- Consent (#33) ---- */
+	var active = false; // capturing right now
+
+	/**
+	 * May this visitor be tracked? Checked on start and whenever a consent
+	 * signal changes. Same config for every visitor (cache-safe); the answer
+	 * comes from this browser only.
+	 */
+	function consentGranted() {
+		var c = cfg.consent || {};
+		if (c.mode === 'off') { return true; }
+		// The site's own signal, for banners that don't use the WP Consent API.
+		if (typeof window.vantageConsent === 'boolean') { return window.vantageConsent; }
+		if (typeof window.wp_has_consent === 'function') {
+			// The banner decides the consent type later in this page load
+			// (e.g. after a region lookup): wait for wp_consent_type_defined.
+			if (window.waitfor_consent_hook && typeof window.wp_consent_type === 'undefined') { return false; }
+			try { return !!window.wp_has_consent(c.category || 'statistics'); } catch (e) { return false; }
+		}
+		return c.mode !== 'require';
+	}
+
+	function fire(name) {
+		// A flag too, for add-ons that load after this script and missed the event.
+		if (name === 'vantage:waiting') { window.vantageWaiting = true; }
+		try {
+			var ev = document.createEvent('Event');
+			ev.initEvent(name, false, false);
+			document.dispatchEvent(ev);
+		} catch (e) {}
+	}
+
+	function begin() {
+		if (active) { return; }
+		active = true;
+		window.vantageWaiting = false;
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', function () { if (active) { record(); } });
+		} else {
+			record();
+		}
+	}
+
+	/** Consent withdrawn: stop, and delete what this script stored or filled. */
+	function withdraw() {
+		active = false;
+		try {
+			window.localStorage.removeItem(cfg.storageKey);
+			window.localStorage.removeItem(cfg.sentKey);
+		} catch (e) {}
+		setCookie(cfg.storageKey, '', -1);
+		setCookie(cfg.sentKey, '', -1);
+		setCookie(cfg.cookieName, '', -1);
+		var ids = document.querySelectorAll('input[name="vt_anon_id"]');
+		for (var i = 0; i < ids.length; i++) { ids[i].parentNode.removeChild(ids[i]); }
+		filled.forEach(function (f) { if (f.el.value === f.value) { f.el.value = ''; } });
+		filled = [];
+		if (cfg.debug && window.console) { window.console.debug('[Vantage] consent withdrawn: stopped and cleared'); }
+	}
+
+	function evaluate() {
+		if (consentGranted()) {
+			begin();
+		} else if (active) {
+			withdraw();
+		} else {
+			// Not capturing: let add-ons (iframe attribution) stop waiting.
+			fire('vantage:waiting');
+			if (cfg.debug && window.console) { window.console.debug('[Vantage] waiting for consent'); }
+		}
+	}
+
 	function start() {
 		// Automated browsers (headless scrapers, test rigs, some ad verifiers)
 		// announce themselves here. Not proof against a determined bot; the
 		// server also filters by user agent.
-		if (window.navigator && window.navigator.webdriver) { return; }
+		if (window.navigator && window.navigator.webdriver) { fire('vantage:waiting'); return; }
 		if (optedOut()) {
 			if (cfg.debug && window.console) { window.console.debug('[Vantage] opted out in this browser'); }
+			fire('vantage:waiting');
 			return;
 		}
-		if (document.readyState === 'loading') {
-			document.addEventListener('DOMContentLoaded', record);
+		// WP Consent API events, and the site's own signal:
+		//   document.dispatchEvent(new CustomEvent('vantage:consent', { detail: { granted: true } }))
+		document.addEventListener('wp_listen_for_consent_change', evaluate);
+		document.addEventListener('wp_consent_type_defined', evaluate);
+		document.addEventListener('vantage:consent', function (e) {
+			if (e && e.detail && typeof e.detail.granted === 'boolean') { window.vantageConsent = e.detail.granted; }
+			evaluate();
+		});
+		// The WP Consent API's script may come after this one: decide once the
+		// page's scripts have run, so its answer isn't missed.
+		var c = cfg.consent || {};
+		if (c.api && c.mode !== 'off' && typeof window.wp_has_consent !== 'function' && document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', evaluate);
 		} else {
-			record();
+			evaluate();
 		}
 	}
 

@@ -55,8 +55,17 @@ async function connect(key) {
 
     /* Privacy: nothing that identifies a person anywhere in the output */
     const all = [];
-    for (const t of names) { all.push(JSON.stringify((await client.callTool({ name: t, arguments: {} })).structuredContent)); }
+    const texts = [];
+    for (const t of names) {
+      const res = await client.callTool({ name: t, arguments: {} });
+      all.push(JSON.stringify(res.structuredContent));
+      texts.push(res.content[0].text);
+    }
     const blob = all.join('\n');
+    // Server-encoded text, as the assistant reads it: no float noise like
+    // 2.0800000000000001 (hosts with serialize_precision = 17).
+    const noisy = texts.join('\n').match(/\d\.\d{10,}/g);
+    check('output: numbers printed short (no 2.0800000000000001)', !noisy, noisy ? noisy.slice(0, 3).join(' ') : '');
     check('output: no emails', !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(blob));
     check('output: no hashes or internal ids', !/hashed_email|visitor_id|anon_id|[0-9a-f]{64}/.test(blob));
 

@@ -204,5 +204,66 @@ key) aren't supported yet.
   detected; a developer can add site-specific parameters with the
   `vantage_pii_params` filter.
 - Marketed accurately: this is privacy-first and pseudonymous, not "anonymous."
-- To delete a person's data, use the deletion tool (Phase 6) and enter their email;
-  Vantage fingerprints it and removes the matching records.
+
+The settings below are under **Vantage > Settings > Privacy**.
+
+### Consent
+
+Where the law requires consent before tracking (EU, UK and others), Vantage
+waits for it. Until the visitor agrees, nothing is stored in their browser,
+nothing is sent to your site and no field is added to your forms, so a form
+submitted before consent records no conversion.
+
+- **Follow the consent banner if there is one** (default). Most consent banners
+  (Complianz, CookieYes and others) report the visitor's choice through the free
+  **WP Consent API** plugin. Install it next to your banner and Vantage follows
+  the banner. Without it, Vantage captures every visitor as before.
+- **Always wait for consent.** Nothing is captured until a consent signal arrives.
+  Use this when your banner doesn't support the WP Consent API, and have the
+  banner run `window.vantageConsent = true` when the visitor agrees (on every
+  page), or send
+  `document.dispatchEvent(new CustomEvent('vantage:consent', { detail: { granted: true } }))`.
+- **Ignore consent signals.** For sites that have decided no consent is needed.
+- **Category:** Vantage waits for the "Statistics" category by default. Pick
+  "Marketing" if your banner or your lawyer puts attribution there.
+
+If a visitor withdraws consent, Vantage stops and deletes what it stored in their
+browser. Data already sent to your site stays until retention or an erasure
+request removes it. If the visitor agrees only after clicking to another page, the
+campaign on the page they landed on is not recorded.
+
+### Keep data for
+
+Pick how long visits and form submissions are kept: everything (default), 3 or 6
+months, 13 months, 2 or 3 years. Older data is deleted once a day. If a
+submission is kept but some of the visits before it are older than the limit,
+its path starts at the limit.
+
+### Requests from a person (deletion and export)
+
+Use WordPress's own tools: **Tools > Erase Personal Data** and **Tools > Export
+Personal Data**, with the person's email. Vantage hashes the email the same way it
+does for form submissions and deletes (or lists) the matching records on every
+device the person submitted a form from. Visits on a device they never submitted a
+form on can't be linked to their email and aren't found.
+
+### Pepper (the secret in the email hash)
+
+The pepper is mixed into every email before hashing, so stored hashes can't be
+matched against a list of known emails. By default it's stored in the database,
+next to the hashes. If your host lets you edit `wp-config.php`, move it there:
+
+1. In the Pepper section, open **Show the line** and copy it into `wp-config.php`
+   exactly as shown. A different value breaks matching for everyone already
+   recorded.
+2. Reload the page and click **Remove the database copy**.
+
+Vantage warns you if `wp-config.php` and the database disagree, or if the pepper
+was changed and the original is gone. Keep the line if you ever move the site.
+
+### Deleting the plugin
+
+Deleting Vantage (Plugins > Installed Plugins > Delete) removes all of its data:
+its tables, settings, API keys and the pepper. Tick **Keep Vantage's data** first
+if you plan to reinstall. Deactivating never deletes data. A `VANTAGE_PEPPER` line
+in `wp-config.php` is yours to remove.

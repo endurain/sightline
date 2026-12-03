@@ -8,6 +8,8 @@ PHP script exits unless run from the command line.
 
 1. A dev WordPress site with Vantage active and any of the free form plugins you
    want covered: Contact Form 7, WPForms Lite, Formidable, Fluent Forms, Ninja Forms.
+   For the consent test, install (don't activate) the free WP Consent API plugin
+   (`wp-consent-api`); the test switches it on and back off.
 2. `cd tests && PUPPETEER_SKIP_DOWNLOAD=1 npm install` (uses your installed Chrome).
 3. Set the env vars below, then create the test forms and pages:
    `php tests/php/setup-forms.php` (idempotent).
@@ -34,8 +36,11 @@ can be run directly, e.g. `node tests/browser/forms-conversions.js ninja`.
 | `php/bots-test.php` | 27 real and in-app browsers pass the bot filter; known crawlers, AI fetchers, tools and HTTP libraries don't; the maintained list is in use; speed |
 | `php/ingest-test.php` | /collect 64 KB body cap; form submissions need a UUID v4 visitor id; staff get no capture (admins, the `vantage_exclude_user` filter) while subscribers do |
 | `php/privacy-test.php` | No personal data stored (#32): URL/value rules incl. tricky inputs, /collect and form paths, background scrub of old rows |
+| `php/data-rights-test.php` | Retention (only old rows, emptied visitors, past one batch, refuses if real data is older than its window); erasure and export through WordPress's privacy tools (both devices, others untouched, no email in output); pepper states incl. the upgrade case and erasure under a mismatched wp-config pepper; uninstall on a throwaway table prefix, with and without "keep data" |
+| `browser/consent-client.js` | Consent mode: nothing stored/sent/added before consent; the site's own signal; WP Consent API allow / remember / deny / category / late consent type; withdrawal clears the browser and the API can't recreate the id (#42); iframe forms released at once |
+| `browser/admin-privacy.js` | Settings > Privacy: saves, refuses crafted values and logged-out posts, pepper line matches the stored value |
 | `php/mcp-test.php` | AI endpoint: HTTPS required outside local/dev; key format, hashing, verification and revocation |
-| `mcp/mcp-client.js` | AI endpoint with the official MCP SDK client: initialize, 8 tools, results match the reports, no personal data in any output, input errors, auth (none / wrong / URL / revoked), call log, GET 405, rate limit |
+| `mcp/mcp-client.js` | AI endpoint with the official MCP SDK client: initialize, 8 tools, results match the reports, no personal data in any output, numbers printed short, input errors, auth (none / wrong / URL / revoked), call log, GET 405, rate limit |
 | `browser/admin-keys.js` | Settings: create a key, shown once and never in a URL, works, last-used updates, revoke cuts it off |
 | `php/elementor-stub-test.php` | Elementor Pro handler with a stand-in record (Pro isn't installable without a license) |
 | `browser/capture-client.js` | Staff opt-out marker survives logging out; `?vantage_optout=1/0`; capture.js's copy of the PII rules matches PHP and a real visit stores no PII; a 45-touch backlog reaches the server in full |
