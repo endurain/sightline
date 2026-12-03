@@ -46,7 +46,7 @@ class Vantage_Uninstall {
 		if ( get_option( self::KEEP_OPTION ) ) {
 			return;
 		}
-		foreach ( array( 'touches', 'conversions', 'visitors' ) as $short ) {
+		foreach ( array( 'touches', 'conversions', 'visitors', 'entries' ) as $short ) {
 			$table = $wpdb->prefix . 'vt_' . $short;
 			$wpdb->query( "DROP TABLE IF EXISTS `$table`" ); // phpcs:ignore WordPress.DB
 		}

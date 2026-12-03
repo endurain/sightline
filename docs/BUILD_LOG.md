@@ -14,6 +14,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 4 | Reporting backend (incl. traffic/drop-off) | Done | Yes — 51/51 fixture assertions; all 423 seed conversions match raw SQL; REST auth/validation checked (2026-11-20) |
 | 5 | Admin dashboard (Sankey + traffic view) | Done | Yes: 23/23 headless-Chrome checks (tiles/Sankey/traffic match the API under every filter, fold keeps column totals, XSS probe inert) + 19/19 filter-API checks vs raw SQL (2026-11-24) |
 | 6 | Privacy, settings, retention, deletion | Done (0.10.0), except a per-form tracking choice (#45) | Yes: `data-rights-test.php` 41 checks (retention, erasure/export, pepper states, uninstall), `consent-client.js` 26 browser checks against the WP Consent API 2.1.0 with a simulated banner, `admin-privacy.js` 12 (2026-12-03). Each new test shown to fail against deliberately broken code. Real banners (Complianz, CookieYes) not yet tried (#46) |
+| C1 | Visitors without consent: cookieless visit counts, landing-page form credit (0.11.0) | Done, except estimated totals (#55) | Yes: `cookieless-test.php` 33 checks (counter, visits report, form credit via $_POST / Fluent / Ninja, settings, summary, erasure, retention, schema upgrade 1 to 2 on a throwaway prefix), `cookieless-client.js` 22 browser checks (CF7 and Ninja submissions, reloads, internal pages, consent on the page, each setting), `admin-privacy.js` extended for the new setting (2026-12-03). Each new test shown to fail against deliberately broken code. Other form plugins in this mode #54; legal basis #57 |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
 | A1 | AI assistant endpoint (MCP server, API keys) | Done (0.9.0), v1: API keys | Yes: official MCP SDK client 29 checks, PHP 10, settings UI 10 (2026-12-02). Not yet tried from Claude/ChatGPT apps against a public HTTPS site (#38) |
@@ -21,7 +22,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.10.0
+## Current version: 0.11.0
 
 ## Decisions log
 
@@ -253,7 +254,38 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
   "statistics" (first-party, pseudonymous, like site analytics); owners can pick
   "marketing". Before consent: no storage, no id cookie, no request, no form field
   (so no conversion either). Withdrawal deletes the browser copy; server data is
-  left to retention and erasure requests.
+  left to retention and erasure requests. (0.11.0 relaxes "no request, no form
+  field": see the next entry.)
+- **Visitors without consent (0.11.0).** The owner's ask: keep attributing people
+  who decline or ignore the banner. Tracking them with an id or browser storage
+  is ruled out (ePrivacy needs consent for any device storage, and it would break
+  the privacy-first pitch). Instead, three layers, two built:
+  1. *Cookieless counts* (`vt_entries`, `POST /hit`): one request per site entry
+     with source fields only, no id, sent with `credentials: 'omit'`; stored
+     aggregated per hour and source, so no row is one visit. Referrer reduced to
+     its host. Same model as Plausible / Fathom; no landing URL or path kept (not
+     needed yet, and paths can carry personal data). Counts visitors with consent
+     too, so the consent rate is known (needed for layer 3).
+  2. *Landing-page form credit*: on an entry page the campaign goes in a hidden
+     `vt_ctx` field (JSON, one touch) and the CRM fields; a submission without a
+     visitor id but with a valid ctx creates a server-side visitor (random id
+     never sent to the browser, `cookieless = 1`) with that touch and the
+     conversion. Legal basis is legitimate interest, not consent; setting
+     (full / count / none, default full) and user-guide text say so. Reading the
+     page's own URL into a form field is not device storage.
+  3. *Estimated totals* (consented channel mix scaled by the counts): not built
+     (#55), wait for real numbers.
+  Rejected: decorating internal links to carry UTMs to the next page (more
+  conversions, but regulators read it as tracking).
+  The count is sent once consent is known: at once with consent; otherwise when
+  the visitor consents on the page, leaves (pagehide / hidden), or after 30 s. So
+  the consent split reflects the answer on that page, not only earlier answers.
+  Cookieless visitors stitch with the same email's other visitors like any
+  visitor (same first-party purpose; erasure finds them the same way).
+  The server re-checks the setting on /hit and on forms (cached pages can carry
+  an old config). Schema 2: `vt_visitors.cookieless`, `vt_entries`. Sinks get
+  the new call through an optional interface, `Vantage_Cookieless_Sink`, so
+  custom sinks written against `Vantage_Sink` keep working (#58).
 - **Retention (Phase 6).** Fixed choices (3 months to 3 years, or forever), not a
   free number: fewer ways to delete data by typo. Default forever, so an upgrade
   never deletes anything. Batched deletes so a first purge on a big site can't
@@ -324,7 +356,16 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 44 | Consent: Google Consent Mode signals (`gtag('consent', ...)`, e.g. from banners that only speak Google's API) are not read. Such sites must use "Always wait" plus `window.vantageConsent` | Open: read `analytics_storage` / `ad_storage` from the dataLayer if customers ask |
 | 45 | Phase 6 plan listed "which forms to track" in Settings; not built (every supported form plugin is tracked) | Open, build on demand |
 | 46 | Consent tested against the WP Consent API 2.1.0 with a simulated banner (the test calls the API's own `wp_set_consent` and sets `wp_consent_type`, as banners do), not against Complianz / CookieYes themselves. WP Consent API plugin is installed but inactive on the dev site | Open, **pre-ship**: install one real banner, check allow / deny / region opt-out |
-| 41 | **Testing gap:** no upgrade test. Nothing checks that updating from an older version keeps data and settings, runs migrations once, and leaves cron jobs scheduled. Phase 6 changes stored data (retention, erasure), raising the stakes | Open: test that installs the previous tagged version with data, upgrades in place, and checks rows, options and cron |
+| 50 | Found while testing 0.11.0: the counter request sent while a page unloads arrived with the user agent "HeadlessChrome" and was dropped as a bot, so the browser test saw no counts. Puppeteer's `page.setUserAgent()` doesn't reach requests sent during unload (keepalive fetch, sendBeacon). Test-rig bug, not a product bug (real browsers send their normal UA) | Resolved: `tests/browser/lib.js` launches Chrome with `--user-agent`. Found by logging the raw requests on the server |
+| 51 | Found while testing 0.11.0: `cookieless-test.php` expected 8 visits where it had added 9 (test arithmetic) | Resolved in the test; code was right |
+| 58 | Found by the full suite (0.11.0 dev): the first build added `record_cookieless()` to the `Vantage_Sink` interface. `privacy-test.php`'s test sink then died with a fatal error (it was missed when updating the other test sinks), and so would any custom sink a site registered with the `vantage_sink` filter | Resolved before commit: separate optional interface `Vantage_Cookieless_Sink` (the DB sink implements both); forms check `instanceof`. Test: a sink implementing only `Vantage_Sink` loads and a no-consent form is skipped quietly (with the method back on `Vantage_Sink` the file dies) |
+| 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | Known limit, in the user guide. Possible later: pass the vt_ctx values as iframe params |
+| 53 | Without consent, the visit count is sent on consent, page leave or after 30 s. A browser killed without a pagehide / visibilitychange event (some mobile cases) loses the count, and a visitor who consents after 30 s is counted "without consent" | Known limit, in the user guide |
+| 54 | **Testing gap:** form credit without consent is browser-tested for CF7 and Ninja Forms, and PHP-tested for Fluent's data string and Elementor's $_POST path. WPForms, Formidable and Gravity Forms read the same `$_POST` field as CF7 and Elementor but weren't submitted in this mode | Open: add a no-consent pass to `forms-conversions.js` |
+| 55 | Estimated totals (layer 3 of the no-consent plan: scale the consented channel mix by the cookieless counts) not built | Open, after a few weeks of real counts |
+| 56 | Cleanup can't tell test visits without a campaign from real ones in `vt_entries` (no URL is stored), so direct test visits stay in the dev counts | Known, dev only |
+| 57 | **Legal:** form credit without consent rests on legitimate interest. Not reviewed by a lawyer | Open, **pre-ship**: legal check before it's marketed; until then the default could be "Count their visits only" |
+| 41 | **Testing gap:** no upgrade test. Nothing checks that updating from an older version keeps data and settings, runs migrations once, and leaves cron jobs scheduled. Phase 6 changes stored data (retention, erasure), raising the stakes | Partly done in 0.11.0: `cookieless-test.php` builds schema 1 on a throwaway prefix, runs the upgrade and checks the new column, the new table and the old rows. Still open: installing the previous tagged release with real data, options and cron |
 
 ## Test environment
 
@@ -507,6 +548,34 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
   existing `admin-keys.js` test picked up the new pepper field instead of the new
   key (selector scoped to the AI section; product unaffected).
 
+### Visitors without consent (0.11.0): VERIFIED 2026-12-03
+- [x] /hit: counted per hour and source; repeat adds to the row; referrer host
+      only; no id / IP / URL column; bots, other sites and the "nothing" setting
+      ignored; a consented visit counted in its own row.
+- [x] Visits report: click id, referrer, UTM and direct classified like touches;
+      consent split; channel and campaign filters; other days excluded. MCP tool
+      `get_visits`; dashboard card on the Traffic tab.
+- [x] Forms: vt_ctx without a visitor id gives a cookieless visitor with one
+      touch and the conversion at the same time, email hashed, personal-data rules
+      applied; Fluent and Ninja paths; foreign / invalid / oversized / missing ctx
+      and the count / none settings record nothing; a visitor id wins over ctx.
+- [x] Summary counts conversions without consent; erasure deletes cookieless
+      visitors; retention deletes old counts.
+- [x] Schema 1 to 2 upgrade on a throwaway prefix keeps old rows.
+- [x] Headless Chrome (22): nothing stored, no id, vt_ctx and CRM field on the
+      landing page; CF7 and Ninja submissions credited; counted once on leaving
+      (also on a real navigation); internal pages and reloads not counted; consent
+      on the page counts at once as "with consent" and swaps vt_ctx for the id;
+      "count only" and "nothing".
+- [x] Existing suites updated: consent test runs with "nothing" (its old
+      meaning), MCP tool list, uninstall table count, default config.
+- Proven: each new test fails against broken code (every page an entry: 2;
+  count always "with consent": 5; reloads counted: 1; passive mode stores the
+  touch: 3; server ignores the setting: 2; full referrer stored: 5; ctx beats a
+  visitor id: 1; retention skips counts: 1; Ninja bridge without vt_ctx: 1).
+- Found while building: #50 (test rig), #51 (test arithmetic), #58 (interface
+  change would break custom sinks; caught by the full suite run).
+
 ### Risk register Tier 1 (#1-#6): VERIFIED 2026-11-24 (0.8.0)
 Each fix was attacked, not just exercised. Server checks (PHP, 82), HTTP against
 the live endpoint (30), headless Chrome (17); dashboard (26) and filter (19)
@@ -543,6 +612,10 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   names (rename leftover, fixed in the dev DB).
 
 ## Known gaps / next work
+- **Visitors without consent** (0.11.0, 2026-12-03): counts and landing-page form
+  credit built. **Before shipping:** legal check of the form credit (#57), a real
+  banner (#46). Later: estimated totals (#55), other form plugins in this mode
+  (#54), iframe forms (#52).
 - **Phase 6 is complete** (0.10.0, 2026-12-03) except the per-form choice (#45).
   **Next:** test hardening: CI on GitHub (#39), PHP / WP version matrix (#40),
   upgrade test (#41); then a real consent banner (#46) and the pre-ship blockers

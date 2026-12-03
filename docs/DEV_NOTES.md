@@ -85,11 +85,16 @@ validated data colors are CSS variables at the top of `dashboard.css`.
 ## Data model
 
 - `vt_visitors` — `id`, `anon_id` (unique), `hashed_email` (null until convert),
-  `first_seen`, `last_seen`.
+  `cookieless` (1 = made on the server for a form submitted without consent;
+  its id never reached the browser), `first_seen`, `last_seen`.
 - `vt_touches` — `id`, `visitor_id`, `utm_*`, `click_ids` (json), `referrer`,
   `landing_url`, `touch_time`.
 - `vt_conversions` — `id`, `visitor_id`, `form_id`, `form_type`, `page_url`,
   `conversion_time`.
+- `vt_entries` (schema 2): visit counts without ids: `hour`, `dims` (md5 of the
+  source columns; unique with hour), `utm_source/medium/campaign`, `click_key`,
+  `ref_host`, `consented`, `visits`. Written by `Vantage_Entries` with INSERT ...
+  ON DUPLICATE KEY UPDATE visits = visits + 1.
 
 Identity resolution: `anon_id` links touches before a form submit. On submit, the
 hashed email is written to that visitor row, merging their history. Phase 3.
@@ -122,6 +127,19 @@ hashed email is written to that visitor row, merging their history. Phase 3.
   API is active, and it decides at DOMContentLoaded if `wp_has_consent` isn't
   defined yet (the API's script prints after capture.js). While waiting it fires `vantage:waiting` and sets
   `window.vantageWaiting`, and iframe-attribution.js releases held iframes at once.
+- **Without consent** (0.11.0, option `vantage_without_consent` = full / count /
+  none, in `consent.without`). capture.js computes `here` once at start (this
+  page's touch and whether it's an entry: campaign, external or no referrer, and
+  not a reload / back-forward). Counter: `sendHit()` POSTs source fields only to
+  `/hit` with `credentials: 'omit'`, once per entry page: at once with consent,
+  else on consent, pagehide / hidden, or a 30 s timer (`armHit()`). Form credit
+  (`passive()`, full only, entry pages only): hidden `vt_ctx` (JSON touch) on
+  every form incl. later ones, CRM fields from that one touch, `window.Vantage`
+  API exposed (Ninja's bridge reads it). `begin()` removes `vt_ctx`.
+  Server: `Vantage_Forms::handle()` uses `context_touch()` only when there is no
+  valid `vt_anon_id`; a sink implementing `Vantage_Cookieless_Sink` makes the
+  visitor (`record_cookieless()`); other sinks don't get these conversions. The
+  server re-checks the setting on /hit and forms.
 - **Retention** (`Vantage_Retention`): option `vantage_retention_days` (0 =
   forever; only `CHOICES` accepted). Daily cron `vantage_retention`, LIMITed
   DELETE loops of 5,000 (up to 100k rows per table per run, then a follow-up run
@@ -172,6 +190,7 @@ includes/
   class-vantage-sinks.php           sink resolver (filter)
   class-vantage-rest.php            /collect endpoint: origin check, validation,
                                       caps, server-set vt_anon cookie (no nonce)
+  class-vantage-entries.php         /hit endpoint: cookieless visit counts
   class-vantage-bots.php            bot / preview / prefetch detection
   class-vantage-forms.php           form hooks + identity resolution
   class-vantage-iframe.php          iframe deferral (output buffer) + settings helpers

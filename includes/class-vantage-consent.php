@@ -15,10 +15,20 @@
  *            or the JavaScript signal (window.vantageConsent / vantage:consent)
  *   off      ignore consent signals (the site owner has decided none is needed)
  *
- * Before consent capture.js stores nothing, sends nothing and adds no form
- * field, so no conversion is recorded either. If consent is withdrawn it
- * deletes what it stored in the browser. Data already on the server stays
- * until retention or an erasure request removes it.
+ * Before consent capture.js stores nothing in the browser and sends no
+ * visitor id. If consent is withdrawn it deletes what it stored in the browser.
+ * Data already on the server stays until retention or an erasure request
+ * removes it.
+ *
+ * Without consent (option vantage_without_consent), nothing that needs it:
+ *   full     (default) count the visit (Vantage_Entries: no id, no storage) and,
+ *            on the page the visitor landed on, put that page's campaign in a
+ *            hidden vt_ctx form field and the CRM fields, so a form submitted
+ *            there is credited to it (one touch, no history)
+ *   count    count the visit only
+ *   none     nothing at all
+ * Crediting a submission links a campaign to a person's email without consent,
+ * so it rests on legitimate interest; the user guide says so.
  *
  * @package Vantage
  */
@@ -33,6 +43,8 @@ class Vantage_Consent {
 	const OPT_CATEGORY = 'vantage_consent_category';
 	const MODES        = array( 'auto', 'require', 'off' );
 	const CATEGORIES   = array( 'statistics', 'marketing' );
+	const OPT_WITHOUT  = 'vantage_without_consent';
+	const WITHOUT      = array( 'full', 'count', 'none' );
 
 	public static function init() {
 		// Tell the WP Consent API this plugin respects it (otherwise it lists
@@ -53,6 +65,12 @@ class Vantage_Consent {
 		return in_array( $c, self::CATEGORIES, true ) ? $c : 'statistics';
 	}
 
+	/** @return string full | count | none: what happens for visitors without consent. */
+	public static function without() {
+		$w = get_option( self::OPT_WITHOUT, 'full' );
+		return in_array( $w, self::WITHOUT, true ) ? $w : 'full';
+	}
+
 	/** @return bool Is the WP Consent API plugin active? */
 	public static function api_active() {
 		return function_exists( 'wp_has_consent' );
@@ -67,6 +85,7 @@ class Vantage_Consent {
 		return array(
 			'mode'     => self::mode(),
 			'category' => self::category(),
+			'without'  => self::without(),
 			// The WP Consent API's script prints after capture.js; this tells
 			// capture.js to wait for the page's scripts before deciding. Not a
 			// script dependency on purpose: if any plugin deregistered that

@@ -84,12 +84,12 @@ class Vantage_Retention {
 	 * Delete everything older than the window.
 	 *
 	 * @param int|null $days Override (tests); default the saved setting.
-	 * @return array { touches, conversions, visitors, done }
+	 * @return array { touches, conversions, visitors, entries, done }
 	 */
 	public static function run( $days = null ) {
 		global $wpdb;
 		$days = null === $days ? self::days() : (int) $days;
-		$out  = array( 'touches' => 0, 'conversions' => 0, 'visitors' => 0, 'done' => true );
+		$out  = array( 'touches' => 0, 'conversions' => 0, 'visitors' => 0, 'entries' => 0, 'done' => true );
 		if ( $days <= 0 ) {
 			return $out;
 		}
@@ -97,6 +97,7 @@ class Vantage_Retention {
 		$t      = Vantage_Schema::table( 'touches' );
 		$c      = Vantage_Schema::table( 'conversions' );
 		$v      = Vantage_Schema::table( 'visitors' );
+		$e      = Vantage_Schema::table( 'entries' );
 
 		$out['touches']     = self::delete_loop( $wpdb->prepare( "DELETE FROM `$t` WHERE touch_time < %s LIMIT %d", $cutoff, self::BATCH ) ); // phpcs:ignore WordPress.DB
 		$out['conversions'] = self::delete_loop( $wpdb->prepare( "DELETE FROM `$c` WHERE conversion_time < %s LIMIT %d", $cutoff, self::BATCH ) ); // phpcs:ignore WordPress.DB
@@ -113,7 +114,11 @@ class Vantage_Retention {
 			)
 		);
 
-		$out['done'] = ! ( $out['touches'] >= self::BATCH * self::MAX_LOOPS || $out['conversions'] >= self::BATCH * self::MAX_LOOPS || $out['visitors'] >= self::BATCH * self::MAX_LOOPS );
+		// Visit counts (no person in them, but the same window keeps reports consistent).
+		$out['entries'] = self::delete_loop( $wpdb->prepare( "DELETE FROM `$e` WHERE hour < %s LIMIT %d", $cutoff, self::BATCH ) ); // phpcs:ignore WordPress.DB
+
+		$cap         = self::BATCH * self::MAX_LOOPS;
+		$out['done'] = ! ( $out['touches'] >= $cap || $out['conversions'] >= $cap || $out['visitors'] >= $cap || $out['entries'] >= $cap );
 		if ( ! $out['done'] ) {
 			// More to delete: run again shortly (WP ignores a duplicate within 10 min).
 			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CRON_HOOK );

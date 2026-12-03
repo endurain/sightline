@@ -6,7 +6,7 @@
 const { SITE, check, done, launch, newVisitor, php } = require('./lib');
 
 const state = (...a) => php('wp-state', a).trim();
-const KEYS = ['vantage_consent_mode', 'vantage_consent_category', 'vantage_retention_days', 'vantage_keep_data'];
+const KEYS = ['vantage_consent_mode', 'vantage_consent_category', 'vantage_without_consent', 'vantage_retention_days', 'vantage_keep_data'];
 
 (async () => {
   const saved = Object.fromEntries(KEYS.map(k => [k, state('get', k)]));
@@ -23,9 +23,10 @@ const KEYS = ['vantage_consent_mode', 'vantage_consent_category', 'vantage_reten
     const body = await page.content();
     check('privacy section renders', !!(await page.$('#vantage-privacy')));
     check('no PHP warnings or notices on the page', !/(Warning|Notice|Fatal error|Deprecated)<\/b>:/.test(body));
-    check('defaults: auto, statistics, keep everything, delete on uninstall',
+    check('defaults: auto, statistics, full without consent, keep everything, delete on uninstall',
       await page.evaluate(() => document.querySelector('input[name=consent_mode]:checked').value === 'auto'
         && document.querySelector('#consent_category').value === 'statistics'
+        && document.querySelector('input[name=without_consent]:checked').value === 'full'
         && document.querySelector('#retention_days').value === '0'
         && !document.querySelector('input[name=keep_data]').checked));
 
@@ -37,12 +38,14 @@ const KEYS = ['vantage_consent_mode', 'vantage_consent_category', 'vantage_reten
 
     await page.click('input[name=consent_mode][value=require]');
     await page.select('#consent_category', 'marketing');
+    await page.click('input[name=without_consent][value=count]');
     await page.select('#retention_days', '395');
     await page.click('input[name=keep_data]');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form input[value=vantage_save_privacy] ~ p.submit input, form input[value=vantage_save_privacy] ~ p.submit button')]);
     check('saved notice shown', (await page.content()).includes('Privacy settings saved.'));
     check('saved: consent require / marketing', state('get', 'vantage_consent_mode') === '"require"' && state('get', 'vantage_consent_category') === '"marketing"');
     check('saved: 13 months retention and daily job', ['395', '"395"'].includes(state('get', 'vantage_retention_days')));
+    check('saved: without consent "count only"', state('get', 'vantage_without_consent') === '"count"');
     check('saved: keep data on uninstall', ['"1"', '1'].includes(state('get', 'vantage_keep_data')));
     check('form shows the saved values', await page.evaluate(() => document.querySelector('input[name=consent_mode]:checked').value === 'require' && document.querySelector('#retention_days').value === '395'));
 
@@ -51,9 +54,10 @@ const KEYS = ['vantage_consent_mode', 'vantage_consent_category', 'vantage_reten
       const s = document.querySelector('#retention_days');
       const o = document.createElement('option'); o.value = '1'; s.appendChild(o); s.value = '1';
       document.querySelector('input[name=consent_mode][value=require]').value = 'everything';
+      document.querySelector('input[name=without_consent][value=count]').value = 'track_everyone';
     });
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form input[value=vantage_save_privacy] ~ p.submit input, form input[value=vantage_save_privacy] ~ p.submit button')]);
-    check('crafted values refused (retention kept, mode falls back to auto)', ['395', '"395"'].includes(state('get', 'vantage_retention_days')) && state('get', 'vantage_consent_mode') === '"auto"');
+    check('crafted values refused (retention kept, modes fall back to auto / full)', ['395', '"395"'].includes(state('get', 'vantage_retention_days')) && state('get', 'vantage_consent_mode') === '"auto"' && state('get', 'vantage_without_consent') === '"full"');
     await ctx.close();
 
     // Without a nonce / as a visitor: refused.

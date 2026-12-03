@@ -78,6 +78,8 @@ class Vantage_Capture {
 				'vantage_capture_config',
 				array(
 					'endpoint'             => esc_url_raw( rest_url( 'vantage/v1/collect' ) ),
+					// Cookieless visit counter (counts visitors without consent too).
+					'hitEndpoint'          => esc_url_raw( rest_url( 'vantage/v1/hit' ) ),
 					'debug'                => (bool) ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 					'iframe'               => Vantage_Iframe::client_config(),
 					/**

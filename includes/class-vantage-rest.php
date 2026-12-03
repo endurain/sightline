@@ -240,7 +240,7 @@ class Vantage_REST {
 	 * @param array $raw Raw touch.
 	 * @return array|null
 	 */
-	private static function sanitize_touch( $raw ) {
+	public static function sanitize_touch( $raw ) {
 		$field = function ( $key ) use ( $raw ) {
 			if ( ! isset( $raw[ $key ] ) || ! is_scalar( $raw[ $key ] ) ) {
 				return null;

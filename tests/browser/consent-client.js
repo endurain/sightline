@@ -7,6 +7,8 @@
 //   - WP Consent API without any banner: captures (the API's own default)
 //   - "auto" without the API: captures as before
 //   - iframe forms load immediately (unchanged) while capture waits
+// Runs with "Visitors without consent: nothing", so "nothing before consent"
+// means nothing at all; cookieless-client.js covers the other settings.
 // Turns the WP Consent API plugin on for the middle part and restores the
 // plugin and settings afterwards.
 // Usage: node tests/browser/consent-client.js
@@ -32,15 +34,17 @@ const snapshot = page => page.evaluate(() => ({
 }));
 function track(page) {
   const list = [];
-  page.on('request', r => { if (r.url().includes('/vantage/v1/collect')) { list.push(r.url()); } });
+  // Any Vantage request: with "nothing" set, not even a visit count.
+  page.on('request', r => { if (/\/vantage\/v1\/(collect|hit)/.test(r.url())) { list.push(r.url()); } });
   return list;
 }
 const nothing = s => !s.touches && !s.anonCookie && !s.input && s.field === '';
 
 (async () => {
-  const saved = { mode: state('get', 'vantage_consent_mode'), cat: state('get', 'vantage_consent_category'), api: state('plugin-active', API) };
+  const saved = { mode: state('get', 'vantage_consent_mode'), cat: state('get', 'vantage_consent_category'), without: state('get', 'vantage_without_consent'), api: state('plugin-active', API) };
   const browser = await launch();
   try {
+    state('set', 'vantage_without_consent', 'none');
     /* ---- "Always wait", no WP Consent API: the site's own signal ---- */
     state('plugin-off', API);
     state('set', 'vantage_consent_mode', 'require');
@@ -198,7 +202,7 @@ const nothing = s => !s.touches && !s.anonCookie && !s.input && s.field === '';
   } finally {
     await browser.close();
     if (saved.api === '1') { state('plugin-on', API); } else { state('plugin-off', API); }
-    for (const [k, v] of [['vantage_consent_mode', saved.mode], ['vantage_consent_category', saved.cat]]) {
+    for (const [k, v] of [['vantage_consent_mode', saved.mode], ['vantage_consent_category', saved.cat], ['vantage_without_consent', saved.without]]) {
       if (v === 'null') { state('delete', k); } else { state('set', k, JSON.parse(v)); }
     }
   }

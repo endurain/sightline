@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class Vantage_DB_Sink implements Vantage_Sink {
+class Vantage_DB_Sink implements Vantage_Sink, Vantage_Cookieless_Sink {
 
 	/** Minutes within which an identical consecutive touch is treated as a dupe. */
 	const DEDUPE_MINUTES = 30;
@@ -164,6 +164,26 @@ class Vantage_DB_Sink implements Vantage_Sink {
 			'visitor_id'    => $visitor_id,
 			'conversion_id' => (int) $wpdb->insert_id,
 		);
+	}
+
+	/**
+	 * Conversion without consent: a new visitor row (random id, never sent to
+	 * the browser, marked cookieless) with the one touch and the conversion.
+	 *
+	 * @param array       $touch        Sanitized touch.
+	 * @param string|null $hashed_email HMAC of the email, or null.
+	 * @param array       $conversion   { form_id, form_type, page_url, time }
+	 * @return array { visitor_id:int, conversion_id:int }
+	 */
+	public function record_cookieless( array $touch, $hashed_email, array $conversion ) {
+		global $wpdb;
+		$anon_id = wp_generate_uuid4();
+		$saved   = $this->record( $anon_id, array( $touch ) );
+		if ( empty( $saved['visitor_id'] ) ) {
+			return array( 'visitor_id' => 0, 'conversion_id' => 0 );
+		}
+		$wpdb->update( Vantage_Schema::table( 'visitors' ), array( 'cookieless' => 1 ), array( 'id' => (int) $saved['visitor_id'] ) );
+		return $this->record_conversion( $anon_id, $hashed_email, $conversion );
 	}
 
 	/**

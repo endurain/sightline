@@ -162,6 +162,9 @@ handles, and what it can't:
 - **Timezone:** every date range is whole days in your site's timezone, shown at
   the top of the dashboard. Set it (Settings > General) to the same timezone as
   your GA4 property and CRM so daily numbers line up.
+- **Consent:** where your banner asks for consent, journeys, paths and visitor
+  numbers cover only visitors who agreed. "All visits" on the Traffic tab counts
+  everyone, with and without consent (see Privacy).
 - **Fake data:** Vantage only accepts touches that come from your own site's pages,
   in a sane shape and volume. Like every client-side analytics tool, it can't
   fully stop someone who deliberately scripts fake visits.
@@ -210,15 +213,15 @@ The settings below are under **Vantage > Settings > Privacy**.
 ### Consent
 
 Where the law requires consent before tracking (EU, UK and others), Vantage
-waits for it. Until the visitor agrees, nothing is stored in their browser,
-nothing is sent to your site and no field is added to your forms, so a form
-submitted before consent records no conversion.
+waits for it. Until the visitor agrees, nothing is stored in their browser and
+they get no visitor id, so their visits aren't linked into a journey. What
+Vantage still does for them is under "Visitors without consent" below.
 
 - **Follow the consent banner if there is one** (default). Most consent banners
   (Complianz, CookieYes and others) report the visitor's choice through the free
   **WP Consent API** plugin. Install it next to your banner and Vantage follows
   the banner. Without it, Vantage captures every visitor as before.
-- **Always wait for consent.** Nothing is captured until a consent signal arrives.
+- **Always wait for consent.** No visitor is tracked until a consent signal arrives.
   Use this when your banner doesn't support the WP Consent API, and have the
   banner run `window.vantageConsent = true` when the visitor agrees (on every
   page), or send
@@ -230,11 +233,53 @@ submitted before consent records no conversion.
 If a visitor withdraws consent, Vantage stops and deletes what it stored in their
 browser. Data already sent to your site stays until retention or an erasure
 request removes it. If the visitor agrees only after clicking to another page, the
-campaign on the page they landed on is not recorded.
+campaign on the page they landed on is not part of their journey (it is still in
+the visit counts).
+
+Note: most banners can ask for consent only where the law requires it (opt-in in
+the EU and UK, opt-out elsewhere). Vantage follows that: visitors in opt-out
+regions are tracked unless they decline.
+
+### Visitors without consent
+
+People who decline or ignore the banner can still be counted, without anything
+stored in their browser and without an id:
+
+- **Count their visits, and credit a form sent from the page they landed on**
+  (default).
+  - *Visits:* when someone enters your site (a campaign link, a link from another
+    site, or a direct visit), Vantage counts one visit for that source. It keeps a
+    number per hour and source, and nothing about the visitor: no id, no IP
+    address, no page address. Clicks between your pages, reloads and the back
+    button aren't counted. The dashboard shows these on **Traffic & drop-off >
+    All visits, with and without consent**, with the share who consented.
+  - *Forms:* on the page the visitor landed on, Vantage puts that page's campaign
+    in a hidden field of each form (and in your CRM fields). If they submit a form
+    there, the submission is credited to that campaign, as a one-touch journey.
+    If they click to another page first, the campaign is gone (nothing may be
+    stored to carry it) and the submission isn't recorded. This covers the most
+    common paid case: an ad click to a landing page with a form.
+- **Count their visits only.** No form credit.
+- **Nothing.** Visitors without consent are invisible to Vantage.
+
+What the trade-offs mean:
+- Visitors without consent never get multi-touch journeys, only the one touch.
+  The dashboard's conversions tile says how many conversions came that way.
+- Crediting a form links a campaign to the person's (hashed) email without their
+  consent. That relies on "legitimate interest" for knowing where your own leads
+  came from; say so in your privacy policy, or pick "Count their visits only".
+  Ask your own lawyer; this guide isn't legal advice.
+- The visit count is of entries, not people: one person visiting twice counts
+  twice. Like any analytics counter, it can be inflated by someone scripting fake
+  visits.
+- Iframe forms (Pardot, HubSpot embeds) get no campaign without consent.
+- To count the visit with the right consent answer, Vantage sends it when the
+  visitor agrees, leaves the page, or after 30 seconds. A visit from a browser
+  that is closed abruptly (some phones) can be missed.
 
 ### Keep data for
 
-Pick how long visits and form submissions are kept: everything (default), 3 or 6
+Pick how long visits, visit counts and form submissions are kept: everything (default), 3 or 6
 months, 13 months, 2 or 3 years. Older data is deleted once a day. If a
 submission is kept but some of the visits before it are older than the limit,
 its path starts at the limit.

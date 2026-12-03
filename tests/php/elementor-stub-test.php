@@ -34,13 +34,18 @@ class VT_Fake_Elementor_Record {
 }
 
 /** Sink that records calls instead of writing. */
-class VT_Recording_Sink implements Vantage_Sink {
-	public $got = array();
+class VT_Recording_Sink implements Vantage_Sink, Vantage_Cookieless_Sink {
+	public $got        = array();
+	public $cookieless = array();
 	public function record( $anon_id, array $touches ) {
 		return true;
 	}
 	public function record_conversion( $anon_id, $hashed_email, array $conversion ) {
 		$this->got[] = compact( 'anon_id', 'hashed_email', 'conversion' );
+		return true;
+	}
+	public function record_cookieless( array $touch, $hashed_email, array $conversion ) {
+		$this->cookieless[] = compact( 'touch', 'hashed_email', 'conversion' );
 		return true;
 	}
 }
@@ -64,6 +69,13 @@ vt_check( 'form type elementor', 'elementor' === $c['conversion']['form_type'] )
 $rec->got = array();
 $_POST    = array( 'post_id' => '42' );
 Vantage_Forms::on_elementor( new VT_Fake_Elementor_Record(), null );
-vt_check( 'no vt_anon_id -> nothing recorded', 0 === count( $rec->got ) );
+vt_check( 'no vt_anon_id -> nothing recorded', 0 === count( $rec->got ) && 0 === count( $rec->cookieless ) );
+
+// No visitor id but the landing page's campaign (no consent): goes to the
+// cookieless path of a sink that supports it.
+$_POST = array( 'post_id' => '42', 'vt_ctx' => wp_slash( wp_json_encode( array( 'utm_source' => 'elstub', 'landing_url' => home_url( '/lp/' ) ) ) ) );
+Vantage_Forms::on_elementor( new VT_Fake_Elementor_Record(), null );
+$cl = $rec->cookieless ? $rec->cookieless[0] : array( 'touch' => array( 'utm_source' => null ), 'hashed_email' => null );
+vt_check( 'vt_ctx without an id -> cookieless conversion with that touch', 0 === count( $rec->got ) && 1 === count( $rec->cookieless ) && 'elstub' === $cl['touch']['utm_source'] && Vantage_Pepper::hash_email( 'el@example.com' ) === $cl['hashed_email'] );
 
 vt_done();

@@ -247,6 +247,12 @@ class Vantage_MCP {
 				'props'       => $common,
 				'run'         => array( 'Vantage_Reports', 'traffic' ),
 			),
+			'get_visits'     => array(
+				'title'       => 'Visits by channel (all visitors)',
+				'description' => 'Site entries per channel counted without cookies, so including visitors who did not consent to tracking: visits, with and without consent, and the consent rate. Counts only: no people, conversions or paths.',
+				'props'       => $common,
+				'run'         => array( 'Vantage_Reports', 'visits' ),
+			),
 			'get_dropoff'    => array(
 				'title'       => 'Drop-off',
 				'description' => 'People who have not converted: still active vs gone quiet (no touch for quiet_days), by touch count and by last channel.',
@@ -361,6 +367,7 @@ class Vantage_MCP {
 				'touch'      => 'A visit that names a source: a campaign link (UTMs or an ad click id), the first-ever visit, or a return visit from another site (search, social, referral). Internal navigation and direct returns are not touches.',
 				'channel'    => '"source / medium" from UTMs. Without UTMs: ad click ids (gclid = google / cpc, msclkid = bing / cpc, fbclid = facebook / social), else the referring site (google / organic, linkedin / social, example.com / referral), else (direct).',
 				'conversion' => 'A form submission accepted by the site\'s form plugin.',
+				'consent'    => 'Where a consent banner is used, people, touches and paths cover only visitors who consented. A conversion from a visitor without consent is credited to the campaign of the page the form was on (one touch, no history), when the site allows it; summary.conversions_without_consent counts them. get_visits counts entries from everyone, with and without consent.',
 				'models'     => array(
 					'first_touch'    => '100% credit to the first touch.',
 					'last_touch'     => '100% to the last touch before converting.',

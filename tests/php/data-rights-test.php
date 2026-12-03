@@ -186,7 +186,7 @@ $sm = get_option( Vantage_Consent::OPT_MODE );
 $sc = get_option( Vantage_Consent::OPT_CATEGORY );
 delete_option( Vantage_Consent::OPT_MODE );
 delete_option( Vantage_Consent::OPT_CATEGORY );
-vt_check( 'consent: default is auto / statistics', array( 'mode' => 'auto', 'category' => 'statistics', 'api' => false ) === Vantage_Consent::client_config(), wp_json_encode( Vantage_Consent::client_config() ) );
+vt_check( 'consent: default is auto / statistics / full without consent', array( 'mode' => 'auto', 'category' => 'statistics', 'without' => 'full', 'api' => false ) === Vantage_Consent::client_config(), wp_json_encode( Vantage_Consent::client_config() ) );
 update_option( Vantage_Consent::OPT_MODE, 'bogus' );
 vt_check( 'consent: unknown mode falls back to auto', 'auto' === Vantage_Consent::mode() );
 vt_check( 'consent: registered with the WP Consent API', true === apply_filters( 'wp_consent_api_registered_' . plugin_basename( VANTAGE_FILE ), false ) );
@@ -236,14 +236,14 @@ try {
 	include dirname( __DIR__, 2 ) . '/uninstall.php';
 	wp_cache_flush();
 	$left = $names();
-	vt_check( 'uninstall: tables dropped', 3 === $made && array() === $tables(), $made . ' made' );
+	vt_check( 'uninstall: tables dropped', 4 === $made && array() === $tables(), $made . ' made' );
 	vt_check( 'uninstall: vantage options and transients removed, others kept', array( 'vantagex_not_ours' ) === $left && 'stay' === get_option( 'vantagex_not_ours' ) && false !== get_option( 'blogname' ), implode( ',', $left ) );
 	vt_check( 'uninstall: scheduled jobs cleared', false === wp_next_scheduled( 'vantage_retention' ) && false === wp_next_scheduled( 'vantage_pii_scrub' ) );
 
 	$fill( true );
 	Vantage_Uninstall::run_site();
 	wp_cache_flush();
-	vt_check( 'uninstall with "keep data": tables and settings kept', 3 === count( $tables() ) && 395 === (int) get_option( 'vantage_retention_days' ) && 'x' === get_option( 'vantage_pepper' ) );
+	vt_check( 'uninstall with "keep data": tables and settings kept', 4 === count( $tables() ) && 395 === (int) get_option( 'vantage_retention_days' ) && 'x' === get_option( 'vantage_pepper' ) );
 	vt_check( 'uninstall with "keep data": scheduled jobs still cleared', false === wp_next_scheduled( 'vantage_retention' ) );
 } finally {
 	foreach ( $tables() as $t ) {
@@ -253,6 +253,6 @@ try {
 	$wpdb->set_prefix( $orig_prefix );
 	wp_cache_flush();
 }
-vt_check( 'uninstall test: real tables untouched', 3 === count( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $orig_prefix . 'vt_' ) . '%' ) ) ) && (bool) get_option( 'vantage_pepper' ) );
+vt_check( 'uninstall test: real tables untouched', 4 === count( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $orig_prefix . 'vt_' ) . '%' ) ) ) && (bool) get_option( 'vantage_pepper' ) );
 
 vt_done();

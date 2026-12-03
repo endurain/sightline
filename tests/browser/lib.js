@@ -23,7 +23,10 @@ function done() {
 function launch() {
   // AutomationControlled off: otherwise navigator.webdriver is true and capture.js
   // (correctly) skips the visit. A per-page override doesn't reach prerendered pages.
-  return puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--disable-blink-features=AutomationControlled'] });
+  // --user-agent too: page.setUserAgent() doesn't reach requests a page sends
+  // while unloading (keepalive fetch, sendBeacon), which then say
+  // "HeadlessChrome" and are dropped as bots.
+  return puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--disable-blink-features=AutomationControlled', '--user-agent=' + UA] });
 }
 
 /** A fresh visitor (own cookies/storage). */

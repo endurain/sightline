@@ -388,8 +388,15 @@
 		ui.quiet = h('div');
 		ui.quietSub = h('p', { class: 'vt-card-sub' });
 
+		ui.visits = h('div');
+		ui.visitsSub = h('p', { class: 'vt-card-sub' });
+
 		ui.panelTraffic = h('div', { class: 'vt-panel', role: 'tabpanel', id: 'vt-panel-traffic', 'aria-labelledby': 'vt-tab-traffic' }, [
 			h('div', { class: 'vt-grid' }, [
+				h('section', { class: 'vt-card is-wide', id: 'vt-visits-card' }, [
+					h('div', { class: 'vt-card-head' }, [h('div', null, [h('h3', { text: 'All visits, with and without consent' }), ui.visitsSub])]),
+					ui.visits
+				]),
 				h('section', { class: 'vt-card is-wide' }, [
 					h('div', { class: 'vt-card-head' }, [h('div', null, [h('h3', { text: 'Where traffic enters' }), ui.trafficSub])]),
 					ui.traffic
@@ -514,10 +521,11 @@
 			api('attribution'),
 			api('traffic'),
 			api('dropoff'),
-			api('filters')
+			api('filters'),
+			api('visits')
 		]).then(function (r) {
 			if (my !== seq) { return; }
-			data = { summary: r[0], sankey: r[1], attribution: r[2], traffic: r[3], dropoff: r[4], filters: r[5] };
+			data = { summary: r[0], sankey: r[1], attribution: r[2], traffic: r[3], dropoff: r[4], filters: r[5], visits: r[6] };
 			root.classList.remove('is-loading');
 			render();
 			var d = dates();
@@ -557,6 +565,7 @@
 		renderSankey();
 		renderAttribution();
 		renderPaths();
+		renderVisits();
 		renderTraffic();
 		renderDrop();
 		renderQuiet();
@@ -567,7 +576,8 @@
 		var top = s.top_paths && s.top_paths[0];
 		var tiles = [
 			{ label: 'Visitors', value: fmtInt(s.people), sub: plural(s.touches, 'touch', 'touches') + ' recorded' },
-			{ label: 'Conversions', value: fmtInt(s.conversions), sub: plural(s.converting_people, 'person', 'people') + ' converted' },
+			{ label: 'Conversions', value: fmtInt(s.conversions), sub: plural(s.converting_people, 'person', 'people') + ' converted' +
+				(s.conversions_without_consent ? ', ' + fmtInt(s.conversions_without_consent) + ' without consent' : '') },
 			{ label: 'Conversion rate', value: fmtPct(s.conversion_rate), sub: 'of visitors in range' },
 			{ label: 'Touches per conversion', key: true, value: fmtDec(s.avg_touches_to_convert, 2), sub: 'average per conversion' },
 			{ label: 'Days to convert', value: fmtDec(s.median_days_to_convert, 1), sub: 'median per conversion' },
@@ -874,6 +884,44 @@
 		var el = h('div', { class: 'vt-bar' }, [track, h('span', { class: 'vt-bar-val vt-num', text: label })]);
 		if (tipLines) { withTip(track, tipLines); }
 		return el;
+	}
+
+	/* ------------------------------------------------------------ visits */
+
+	function renderVisits() {
+		var v = data.visits || { rows: [], totals: { visits: 0 } };
+		var card = document.getElementById('vt-visits-card');
+		// Hidden until there are counts (sites upgraded mid-range, or counting off).
+		card.hidden = !v.totals || !v.totals.visits;
+		if (card.hidden) { return; }
+		var tot = v.totals;
+		ui.visitsSub.textContent = fmtInt(tot.visits) + ' visits, ' + fmtPct(tot.consent_rate) + ' with consent. ' +
+			'Counted without cookies, so this includes visitors the other reports cannot see. Entries to the site, not unique people.';
+		var rows = v.rows.slice(0, 15);
+		var max = rows.length ? rows[0].visits : 0;
+		clear(ui.visits);
+		ui.visits.appendChild(h('table', { class: 'vt-table' }, [
+			h('thead', null, [h('tr', null, [
+				h('th', { text: 'Channel' }),
+				h('th', { style: 'text-align:left', text: 'Visits' }),
+				h('th', { text: 'With consent' }),
+				h('th', { text: 'Without consent' }),
+				h('th', { text: 'Consent rate' })
+			])]),
+			h('tbody', null, rows.map(function (r) {
+				return h('tr', null, [
+					h('td', { text: r.channel }),
+					h('td', { class: 'vt-barcell' }, [meter(r.visits, max, fmtInt(r.visits), colorOf(r.channel),
+						[[fmtInt(r.visits), 'visits'], ['', r.channel + ' · ' + fmtPct(r.consent_rate) + ' with consent']])]),
+					h('td', { text: fmtInt(r.with_consent) }),
+					h('td', { text: fmtInt(r.without_consent) }),
+					h('td', { text: fmtPct(r.consent_rate) })
+				]);
+			}))
+		]));
+		if (v.rows.length > rows.length) {
+			ui.visits.appendChild(h('p', { class: 'vt-note', text: 'Showing the top ' + rows.length + ' of ' + v.rows.length + ' channels.' }));
+		}
 	}
 
 	/* ------------------------------------------------------------ traffic */

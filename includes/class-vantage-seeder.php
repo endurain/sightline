@@ -167,16 +167,49 @@ class Vantage_Seeder {
 			$created++;
 		}
 
+		self::seed_entries();
 		update_option( 'vantage_seeded', $created );
 		return $created;
 	}
 
 	/**
-	 * Remove all Vantage data (truncates the three tables).
+	 * Demo visit counts (vt_entries) matching the seeded touches: each touch
+	 * is a visit with consent, and about 60% as many again arrive without
+	 * consent (no touch stored for those, only the count). Rebuilt from all
+	 * touches, so the table is emptied first.
+	 */
+	public static function seed_entries() {
+		global $wpdb;
+		$e = Vantage_Schema::table( 'entries' );
+		$t = Vantage_Schema::table( 'touches' );
+		$wpdb->query( "TRUNCATE TABLE `$e`" ); // phpcs:ignore WordPress.DB
+		// phpcs:ignore WordPress.DB
+		$rows = $wpdb->get_results( "SELECT utm_source, utm_medium, utm_campaign, click_ids, referrer, touch_time FROM `$t`", ARRAY_A );
+		foreach ( $rows as $r ) {
+			$ids  = $r['click_ids'] ? json_decode( $r['click_ids'], true ) : null;
+			$d    = Vantage_Entries::clean(
+				array(
+					'utm_source'   => $r['utm_source'],
+					'utm_medium'   => $r['utm_medium'],
+					'utm_campaign' => $r['utm_campaign'],
+					'click'        => is_array( $ids ) && $ids ? (string) array_key_first( $ids ) : '',
+					'referrer'     => $r['referrer'],
+				)
+			);
+			$hour = substr( $r['touch_time'], 0, 13 ) . ':00:00';
+			Vantage_Entries::count( $d, true, $hour );
+			if ( wp_rand( 1, 100 ) <= 60 ) {
+				Vantage_Entries::count( $d, false, $hour );
+			}
+		}
+	}
+
+	/**
+	 * Remove all Vantage data (truncates the tables).
 	 */
 	public static function clear() {
 		global $wpdb;
-		foreach ( array( 'touches', 'conversions', 'visitors' ) as $short ) {
+		foreach ( array( 'touches', 'conversions', 'visitors', 'entries' ) as $short ) {
 			$table = Vantage_Schema::table( $short );
 			// Table name is built from a fixed whitelist above, safe to interpolate.
 			$wpdb->query( "TRUNCATE TABLE `$table`" ); // phpcs:ignore WordPress.DB

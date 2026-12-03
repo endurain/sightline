@@ -28,7 +28,7 @@ async function connect(key) {
 
     const tools = (await client.listTools()).tools;
     const names = tools.map(t => t.name).sort();
-    check('tools/list: 8 tools', names.join(',') === 'describe_data,get_attribution,get_dropoff,get_paths,get_summary,get_traffic,list_conversions,list_filters', names.join(','));
+    check('tools/list: 9 tools', names.join(',') === 'describe_data,get_attribution,get_dropoff,get_paths,get_summary,get_traffic,get_visits,list_conversions,list_filters', names.join(','));
     check('tools/list: all read-only', tools.every(t => t.annotations && t.annotations.readOnlyHint === true));
 
     /* Calls match the reports */

@@ -7,6 +7,9 @@
  *   1. read the anon_id injected by capture.js (hidden vt_anon_id field),
  *   2. find the submitted email, hash it with the pepper, DISCARD the raw email,
  *   3. record a conversion and attach the hashed identity to the visitor.
+ * Without consent there is no anon_id; capture.js may instead have put the
+ * landing page's campaign in a hidden vt_ctx field (JSON, one touch). Then the
+ * conversion is credited to that touch on a new cookieless visitor.
  *
  * The raw email never reaches the sink or the database. Only its hash does.
  *
@@ -96,10 +99,11 @@ class Vantage_Forms {
 		}
 		$anon_id  = isset( $raw['vt_anon_id'] ) && is_string( $raw['vt_anon_id'] ) ? $raw['vt_anon_id'] : '';
 		$page_url = isset( $raw['_wp_http_referer'] ) && is_string( $raw['_wp_http_referer'] ) ? $raw['_wp_http_referer'] : null;
+		$ctx      = isset( $raw['vt_ctx'] ) && is_string( $raw['vt_ctx'] ) ? $raw['vt_ctx'] : '';
 
 		$email   = self::find_email( is_array( $form_data ) ? $form_data : array() );
 		$form_id = is_object( $form ) && isset( $form->id ) ? $form->id : null;
-		self::handle( $email, 'fluentforms', $form_id, $anon_id, $page_url );
+		self::handle( $email, 'fluentforms', $form_id, $anon_id, $page_url, $ctx );
 	}
 
 	/**
@@ -113,6 +117,8 @@ class Vantage_Forms {
 		}
 		$anon_id = isset( $form_data['extra']['vt_anon_id'] ) && is_string( $form_data['extra']['vt_anon_id'] )
 			? $form_data['extra']['vt_anon_id'] : '';
+		$ctx     = isset( $form_data['extra']['vt_ctx'] ) && is_string( $form_data['extra']['vt_ctx'] )
+			? $form_data['extra']['vt_ctx'] : '';
 
 		$email  = null;
 		$values = array();
@@ -129,12 +135,13 @@ class Vantage_Forms {
 		}
 
 		$form_id = isset( $form_data['form_id'] ) ? $form_data['form_id'] : null;
-		self::handle( $email, 'ninjaforms', $form_id, $anon_id );
+		self::handle( $email, 'ninjaforms', $form_id, $anon_id, null, $ctx );
 	}
 
 	/**
 	 * Adds the visitor id to Ninja Forms submissions via NF's documented
-	 * `extra` data, and fills CRM pass-through fields by Field Key. Attached only on pages where Ninja Forms enqueued its
+	 * `extra` data (or, without consent, the vt_ctx campaign), and fills CRM
+	 * pass-through fields by Field Key. Attached only on pages where Ninja Forms enqueued its
 	 * front-end script, and printed right after it (so nfRadio exists). The script is
 	 * static: it reads the id from the hidden input capture.js injected, so it
 	 * is page-cache safe and does nothing when capture.js didn't run.
@@ -150,8 +157,9 @@ class Vantage_Forms {
 		// the value on its model, which is what NF submits (not the DOM).
 		$js = "(function(){if(!window.nfRadio){return;}nfRadio.channel('forms').on('before:submit',function(m){"
 			. "var c=document.getElementById('nf-form-'+m.get('id')+'-cont');"
-			. "var i=c&&c.querySelector('input[name=vt_anon_id]');if(!i||!i.value){return;}"
-			. "var x=m.get('extra')||{};x.vt_anon_id=i.value;m.set('extra',x);"
+			. "var i=c&&c.querySelector('input[name=vt_anon_id]'),k=c&&c.querySelector('input[name=vt_ctx]');"
+			. "if(!(i&&i.value)&&!(k&&k.value)){return;}"
+			. "var x=m.get('extra')||{};if(i&&i.value){x.vt_anon_id=i.value;}if(k&&k.value){x.vt_ctx=k.value;}m.set('extra',x);"
 			. "var V=window.Vantage,a=V&&V.getAttribution?V.getAttribution():{},f=m.get('fields');"
 			. "if(f&&f.each){f.each(function(fm){var k=fm.get('key');"
 			. "if(k&&Object.prototype.hasOwnProperty.call(a,k)&&!fm.get('value')){fm.set('value',a[k]);}});}"
@@ -304,8 +312,9 @@ class Vantage_Forms {
 	 * @param string|null $anon_id   Visitor id when the form plugin doesn't
 	 *                               post it as $_POST['vt_anon_id'] (Fluent, Ninja).
 	 * @param string|null $page_url  Page URL when not in $_POST or Referer.
+	 * @param string|null $ctx       vt_ctx when not in $_POST (Fluent, Ninja).
 	 */
-	private static function handle( $email, $form_type, $form_id, $anon_id = null, $page_url = null ) {
+	private static function handle( $email, $form_type, $form_id, $anon_id = null, $page_url = null, $ctx = null ) {
 		// The form plugin has already validated this submission; we read the
 		// anon_id that capture.js injected as a hidden field.
 		if ( null === $anon_id ) {
@@ -314,9 +323,16 @@ class Vantage_Forms {
 		$anon_id = is_string( $anon_id ) ? strtolower( trim( $anon_id ) ) : '';
 
 		// Same rule as /collect: capture.js always makes a UUID v4, so anything
-		// else (missing, stripped, or hand-crafted) is not attributed.
+		// else (missing, stripped, or hand-crafted) is not attributed to a visitor.
+		$touch = null;
 		if ( ! preg_match( Vantage_REST::UUID_RE, $anon_id ) ) {
-			return;
+			if ( null === $ctx ) {
+				$ctx = isset( $_POST['vt_ctx'] ) ? wp_unslash( $_POST['vt_ctx'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+			}
+			$touch = self::context_touch( $ctx );
+			if ( null === $touch ) {
+				return;
+			}
 		}
 
 		$hashed_email = $email ? Vantage_Pepper::hash_email( $email ) : null;
@@ -340,6 +356,36 @@ class Vantage_Forms {
 			'time'      => current_time( 'mysql', true ),
 		);
 
+		if ( $touch ) {
+			// The touch happened on this page, just now: at the conversion time,
+			// so the conversion's path includes it.
+			$touch['time'] = $conversion['time'];
+			$sink          = Vantage_Sinks::get();
+			if ( $sink instanceof Vantage_Cookieless_Sink ) {
+				$sink->record_cookieless( $touch, $hashed_email, $conversion );
+			}
+			return;
+		}
 		Vantage_Sinks::get()->record_conversion( $anon_id, $hashed_email, $conversion );
+	}
+
+	/**
+	 * The one touch a form without consent carries (vt_ctx, JSON from
+	 * capture.js), cleaned like a /collect touch. Null when absent, invalid,
+	 * not from this site, or switched off in settings.
+	 *
+	 * @param mixed $ctx Raw vt_ctx value.
+	 * @return array|null
+	 */
+	public static function context_touch( $ctx ) {
+		if ( ! is_string( $ctx ) || '' === $ctx || strlen( $ctx ) > 8192 || 'full' !== Vantage_Consent::without() ) {
+			return null;
+		}
+		$raw = json_decode( $ctx, true );
+		if ( ! is_array( $raw ) ) {
+			return null;
+		}
+		unset( $raw['time'] ); // Set by the caller; the client clock isn't needed.
+		return Vantage_REST::sanitize_touch( $raw );
 	}
 }

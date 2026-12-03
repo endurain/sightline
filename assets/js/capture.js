@@ -16,8 +16,12 @@
  *   - skips browsers marked as opted out (site staff; ?vantage_optout=1, undo =0)
  *   - waits for consent where the site requires it (WP Consent API, or the
  *     site's own signal: window.vantageConsent = true / a vantage:consent event);
- *     until then it stores nothing, sends nothing and adds no form fields, and
- *     a withdrawn consent deletes what it stored in this browser
+ *     until then it stores nothing and sends no id, and a withdrawn consent
+ *     deletes what it stored in this browser
+ *   - without consent (consent.without): counts the visit with one hit that
+ *     carries no id ('count', 'full'), and on the page the visitor landed on
+ *     puts that page's campaign in a hidden vt_ctx form field and the CRM
+ *     fields, so a form sent from it is credited ('full'). Nothing is stored.
  *   - preserves first touch (list is append-only) and dedupes refreshes
  *   - adds a hidden vt_anon_id field to every form (including forms added later)
  *   - fills any existing vt_first_* / vt_last_* CRM fields with attribution
@@ -38,7 +42,10 @@
 		// auto: follow the WP Consent API if the page has it, else capture.
 		// require: capture only after a consent signal. off: ignore signals.
 		// api: the host has the WP Consent API, whose script may print later.
-		consent: { mode: 'auto', category: 'statistics', api: false },
+		// without: what happens before consent. full: count the visit and
+		// credit a form on the landing page; count: count only; none: nothing.
+		consent: { mode: 'auto', category: 'statistics', api: false, without: 'full' },
+		hitEndpoint: null,         // host-injected; cookieless visit counter
 		dedupeMinutes: 30,         // identical touch within this window is ignored
 		debug: false,
 		clickIdKeys: [
@@ -330,7 +337,8 @@
 	}
 
 	function getAttribution() {
-		var list = getTouches();
+		// Without consent: only this page's campaign, if it's an entry page.
+		var list = active ? getTouches() : (passiveOn() ? [here.touch] : []);
 		var out = {};
 		if (!list.length) { return out; }
 		var first = list[0], last = list[list.length - 1];
@@ -430,21 +438,67 @@
 		for (var i = 0; i < forms.length; i++) { prepareForm(forms[i], anonId); }
 	}
 
+	/**
+	 * Without consent: this page's campaign (one touch) in a hidden vt_ctx
+	 * field, plus the CRM fields. A form field only; nothing is stored.
+	 */
+	function prepareFormPassive(form) {
+		if (!form.querySelector('input[name="vt_ctx"]')) {
+			var input = document.createElement('input');
+			input.type = 'hidden';
+			input.name = 'vt_ctx';
+			input.value = JSON.stringify(here.touch);
+			form.appendChild(input);
+		}
+		fillFields(form);
+	}
+	function prepareFormsPassive(scope) {
+		var forms = scope.tagName === 'FORM' ? [scope] : scope.getElementsByTagName('form');
+		for (var i = 0; i < forms.length; i++) { prepareFormPassive(forms[i]); }
+	}
+	function removeAll(selector) {
+		var els = document.querySelectorAll(selector);
+		for (var i = 0; i < els.length; i++) { els[i].parentNode.removeChild(els[i]); }
+	}
+
 	// Forms added after load (popups, AJAX-rendered embeds) get the same treatment.
 	var watching = false;
 	function watchForms() {
 		if (watching || !window.MutationObserver) { return; }
 		watching = true;
 		new window.MutationObserver(function (mutations) {
-			if (!active) { return; }
-			var anonId = getAnonId();
+			if (!active && !passiveOn()) { return; }
+			var anonId = active ? getAnonId() : null;
 			for (var m = 0; m < mutations.length; m++) {
 				var added = mutations[m].addedNodes;
 				for (var i = 0; i < added.length; i++) {
-					if (added[i].nodeType === 1) { prepareForms(added[i], anonId); }
+					if (added[i].nodeType !== 1) { continue; }
+					if (active) { prepareForms(added[i], anonId); } else { prepareFormsPassive(added[i]); }
 				}
 			}
 		}).observe(document.documentElement, { childList: true, subtree: true });
+	}
+
+	/* ---- Devtools / add-on API (also used without consent: Ninja Forms' bridge) ---- */
+	function exposeApi() {
+		window.Vantage = window.Vantage || {};
+		window.Vantage.getAnonId = getAnonId;
+		window.Vantage.getTouches = getTouches;
+		window.Vantage.getSentCount = getSentCount;
+		window.Vantage.getAttribution = getAttribution;
+		window.Vantage.fillFields = fillFields;
+		window.Vantage.cleanUrl = cleanUrl;
+		window.Vantage.sync = function () { if (active) { sync(getAnonId()); } };
+		window.Vantage.config = cfg;
+		window.Vantage.reset = function () {
+			try {
+				window.localStorage.removeItem(cfg.storageKey);
+				window.localStorage.removeItem(cfg.sentKey);
+			} catch (e) {}
+			setCookie(cfg.storageKey, '', -1);
+			setCookie(cfg.sentKey, '', -1);
+			setCookie(cfg.cookieName, '', -1);
+		};
 	}
 
 	/* ---- Main ---- */
@@ -481,25 +535,7 @@
 		// Deliver any unsent touches to the server (no-op without an endpoint).
 		sync(anonId);
 
-		// Devtools inspection API.
-		window.Vantage = window.Vantage || {};
-		window.Vantage.getAnonId = getAnonId;
-		window.Vantage.getTouches = getTouches;
-		window.Vantage.getSentCount = getSentCount;
-		window.Vantage.getAttribution = getAttribution;
-		window.Vantage.fillFields = fillFields;
-		window.Vantage.cleanUrl = cleanUrl;
-		window.Vantage.sync = function () { if (active) { sync(getAnonId()); } };
-		window.Vantage.config = cfg;
-		window.Vantage.reset = function () {
-			try {
-				window.localStorage.removeItem(cfg.storageKey);
-				window.localStorage.removeItem(cfg.sentKey);
-			} catch (e) {}
-			setCookie(cfg.storageKey, '', -1);
-			setCookie(cfg.sentKey, '', -1);
-			setCookie(cfg.cookieName, '', -1);
-		};
+		exposeApi();
 
 		// Let add-ons (e.g. iframe attribution) know the API is ready.
 		try {
@@ -529,6 +565,82 @@
 
 	/* ---- Consent (#33) ---- */
 	var active = false; // capturing right now
+	var here = null;    // this page view: { touch, hasAttribution, entry }
+
+	/**
+	 * Did the visitor enter the site on this page view? A campaign link, a
+	 * link from another site, or a direct visit (no referrer). Not a click
+	 * from another page of this site, a reload, or back/forward. Read from the
+	 * URL and the browser's navigation entry: nothing stored.
+	 */
+	function isEntry(built) {
+		try {
+			var nav = window.performance && window.performance.getEntriesByType && window.performance.getEntriesByType('navigation')[0];
+			if (nav && (nav.type === 'reload' || nav.type === 'back_forward')) { return false; }
+		} catch (e) {}
+		if (built.hasAttribution) { return true; }
+		var ref = built.touch.referrer;
+		return !ref || isExternalReferrer(ref);
+	}
+
+	function without() { return (cfg.consent && cfg.consent.without) || 'full'; }
+
+	/** Credit a form on this page without consent? */
+	function passiveOn() { return !active && without() === 'full' && !!here && here.entry; }
+
+	/* Cookieless visit counter: one hit per entry, no id, nothing stored. */
+	var hitDone = false, hitTimer = null;
+	function sendHit(consented) {
+		if (hitDone || !here || !here.entry || !cfg.hitEndpoint || !window.fetch) { return; }
+		if (!consented && without() === 'none') { return; }
+		hitDone = true;
+		if (hitTimer) { window.clearTimeout(hitTimer); }
+		var t = here.touch, click = '';
+		if (t.click_ids) { for (var k in t.click_ids) { if (has(t.click_ids, k)) { click = k; break; } } }
+		try {
+			window.fetch(cfg.hitEndpoint, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				// No cookies: the hit must not be linkable to a visitor.
+				credentials: 'omit',
+				referrerPolicy: 'same-origin',
+				keepalive: true,
+				body: JSON.stringify({
+					utm_source: t.utm_source, utm_medium: t.utm_medium, utm_campaign: t.utm_campaign,
+					click: click, referrer: t.referrer, consent: !!consented
+				})
+			}).catch(function () {});
+		} catch (e) {}
+	}
+	/**
+	 * Count the visit once. With consent at once; otherwise wait a little for
+	 * the visitor to answer the banner, so the count says whether they agreed:
+	 * consent on this page sends it then, leaving the page or 30 s sends it as
+	 * "without consent".
+	 */
+	function armHit() {
+		if (hitDone || hitTimer || !here || !here.entry) { return; }
+		var later = function () { sendHit(active); };
+		hitTimer = window.setTimeout(later, 30000);
+		document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { later(); } });
+		window.addEventListener('pagehide', later);
+	}
+
+	/** Without consent: this page's campaign on its forms (full mode only). */
+	function passive() {
+		if (!passiveOn()) { return; }
+		exposeApi();
+		var run = function () {
+			if (!passiveOn()) { return; }
+			prepareFormsPassive(document);
+			watchForms();
+		};
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', run);
+		} else {
+			run();
+		}
+	}
 
 	/**
 	 * May this visitor be tracked? Checked on start and whenever a consent
@@ -563,6 +675,8 @@
 		if (active) { return; }
 		active = true;
 		window.vantageWaiting = false;
+		sendHit(true);
+		removeAll('input[name="vt_ctx"]'); // the visitor id replaces it
 		if (document.readyState === 'loading') {
 			document.addEventListener('DOMContentLoaded', function () { if (active) { record(); } });
 		} else {
@@ -580,8 +694,7 @@
 		setCookie(cfg.storageKey, '', -1);
 		setCookie(cfg.sentKey, '', -1);
 		setCookie(cfg.cookieName, '', -1);
-		var ids = document.querySelectorAll('input[name="vt_anon_id"]');
-		for (var i = 0; i < ids.length; i++) { ids[i].parentNode.removeChild(ids[i]); }
+		removeAll('input[name="vt_anon_id"]');
 		filled.forEach(function (f) { if (f.el.value === f.value) { f.el.value = ''; } });
 		filled = [];
 		if (cfg.debug && window.console) { window.console.debug('[Vantage] consent withdrawn: stopped and cleared'); }
@@ -592,9 +705,12 @@
 			begin();
 		} else if (active) {
 			withdraw();
+			passive();
 		} else {
 			// Not capturing: let add-ons (iframe attribution) stop waiting.
 			fire('vantage:waiting');
+			armHit();
+			passive();
 			if (cfg.debug && window.console) { window.console.debug('[Vantage] waiting for consent'); }
 		}
 	}
@@ -609,6 +725,8 @@
 			fire('vantage:waiting');
 			return;
 		}
+		var built = buildCandidate();
+		here = { touch: built.touch, hasAttribution: built.hasAttribution, entry: isEntry(built) };
 		// WP Consent API events, and the site's own signal:
 		//   document.dispatchEvent(new CustomEvent('vantage:consent', { detail: { granted: true } }))
 		document.addEventListener('wp_listen_for_consent_change', evaluate);

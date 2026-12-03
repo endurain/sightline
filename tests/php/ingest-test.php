@@ -3,6 +3,7 @@
  * Server-side ingestion rules, with a recording sink (nothing written to the DB):
  *   - /collect rejects bodies over 64 KB with 413, before parsing
  *   - form submissions need a UUID v4 visitor id, like /collect (#30)
+ *   - a sink that implements only Vantage_Sink still works (#58)
  *   - logged-in staff get no capture script, only the opt-out marker
  *
  * Usage: php tests/php/ingest-test.php
@@ -85,6 +86,19 @@ foreach ( $cases as $c ) {
 		vt_check( '... stored lower-case', end( $sink->conversions ) === strtolower( $c[1] ) );
 	}
 }
+
+/* ---- a custom sink written before 0.11.0 (#58) ---- */
+// VT_Ingest_Sink implements only Vantage_Sink: it must still load (it did, or
+// this file would have died above) and a form without consent must not error.
+$before = count( $sink->conversions );
+Vantage_Forms::on_ninja(
+	array(
+		'form_id' => 1,
+		'extra'   => array( 'vt_ctx' => wp_json_encode( array( 'utm_source' => 'ingest', 'landing_url' => $home ) ) ),
+		'fields'  => array( array( 'type' => 'email', 'value' => 'ingest@example.com' ) ),
+	)
+);
+vt_check( 'pre-0.11 sink: no-consent form is skipped quietly (sink has no cookieless support)', count( $sink->conversions ) === $before );
 
 /* ---- staff exclusion ---- */
 $enqueue = function () {

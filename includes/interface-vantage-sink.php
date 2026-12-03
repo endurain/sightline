@@ -36,3 +36,24 @@ interface Vantage_Sink {
 	 */
 	public function record_conversion( $anon_id, $hashed_email, array $conversion );
 }
+
+/**
+ * Optional (0.11.0): a sink that can also take conversions from visitors
+ * without consent. Separate from Vantage_Sink on purpose: adding a method to
+ * that interface would be a fatal error for any custom sink written against it
+ * (#58). Sinks without it simply don't receive these conversions.
+ */
+interface Vantage_Cookieless_Sink {
+
+	/**
+	 * Persist a conversion from a visitor without consent: no visitor id in
+	 * the browser, only the page the form was on (one touch). The sink makes
+	 * its own visitor record, marked cookieless.
+	 *
+	 * @param array       $touch        Sanitized touch (as from /collect).
+	 * @param string|null $hashed_email HMAC of the email, or null.
+	 * @param array       $conversion   { form_id, form_type, page_url, time }
+	 * @return array { visitor_id:int, conversion_id:int }
+	 */
+	public function record_cookieless( array $touch, $hashed_email, array $conversion );
+}

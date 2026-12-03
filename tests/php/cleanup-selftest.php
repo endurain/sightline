@@ -1,7 +1,9 @@
 <?php
 /**
  * Deletes test traffic: every visitor with a touch whose landing URL contains
- * `vt_selftest`, plus their touches and conversions. Prints the table counts after.
+ * `vt_selftest`, plus their touches and conversions, and the visit counts of
+ * test campaigns (utm_source starting "vt"; a direct test visit has no
+ * source to tell it apart, so those stay). Prints the table counts after.
  *
  * Usage: php tests/php/cleanup-selftest.php
  *
@@ -18,6 +20,7 @@ if ( $ids ) {
 	$wpdb->query( "DELETE FROM {$t}touches WHERE visitor_id IN ($in)" ); // phpcs:ignore WordPress.DB.PreparedSQL
 	$wpdb->query( "DELETE FROM {$t}visitors WHERE id IN ($in)" ); // phpcs:ignore WordPress.DB.PreparedSQL
 }
+$wpdb->query( "DELETE FROM {$t}entries WHERE utm_source LIKE 'vt%'" ); // phpcs:ignore WordPress.DB
 printf(
 	"removed %d test visitors; now %d visitors / %d touches / %d conversions\n",
 	count( $ids ),

@@ -220,6 +220,7 @@ class Vantage_Admin {
 		$pmsg    = isset( $_GET['pepper'] ) ? sanitize_key( $_GET['pepper'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 		$mode    = Vantage_Consent::mode();
 		$cat     = Vantage_Consent::category();
+		$without = Vantage_Consent::without();
 		$api     = Vantage_Consent::api_active();
 		$days    = Vantage_Retention::days();
 		$last    = get_option( 'vantage_retention_last' );
@@ -249,7 +250,7 @@ class Vantage_Admin {
 						</fieldset>
 						<p class="description" style="max-width:640px">
 							<?php if ( $api ) : ?>
-								The WP Consent API is active, so Vantage follows your consent banner: nothing is stored or sent until the visitor agrees.
+								The WP Consent API is active, so Vantage follows your consent banner: nothing is stored in the visitor's browser until they agree.
 							<?php else : ?>
 								No consent banner that uses the WP Consent API was found, so Vantage captures every visitor unless you pick "Always wait".
 								Most banners (Complianz, CookieYes and others) report through the free WP Consent API plugin.
@@ -262,6 +263,24 @@ class Vantage_Admin {
 								<option value="statistics" <?php selected( 'statistics', $cat ); ?>>Statistics</option>
 								<option value="marketing" <?php selected( 'marketing', $cat ); ?>>Marketing</option>
 							</select>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">Visitors without consent</th>
+					<td>
+						<fieldset>
+							<label><input type="radio" name="without_consent" value="full" <?php checked( 'full', $without ); ?>>
+								Count their visits, and credit a form sent from the page they landed on (recommended)</label><br>
+							<label><input type="radio" name="without_consent" value="count" <?php checked( 'count', $without ); ?>>
+								Count their visits only</label><br>
+							<label><input type="radio" name="without_consent" value="none" <?php checked( 'none', $without ); ?>>
+								Nothing</label>
+						</fieldset>
+						<p class="description" style="max-width:640px">
+							Neither stores anything in the visitor's browser or gives them an id. Visits are counted per hour and source, with no id, IP or URL.
+							Crediting a form puts the landing page's campaign on that form, so the submission is credited to it (one touch, no earlier visits).
+							That links a campaign to the person's email without consent, which relies on legitimate interest: mention it in your privacy policy.
 						</p>
 					</td>
 				</tr>
@@ -375,6 +394,8 @@ class Vantage_Admin {
 		$cat  = isset( $_POST['consent_category'] ) ? sanitize_key( wp_unslash( $_POST['consent_category'] ) ) : 'statistics';
 		update_option( Vantage_Consent::OPT_MODE, in_array( $mode, Vantage_Consent::MODES, true ) ? $mode : 'auto' );
 		update_option( Vantage_Consent::OPT_CATEGORY, in_array( $cat, Vantage_Consent::CATEGORIES, true ) ? $cat : 'statistics' );
+		$without = isset( $_POST['without_consent'] ) ? sanitize_key( wp_unslash( $_POST['without_consent'] ) ) : 'full';
+		update_option( Vantage_Consent::OPT_WITHOUT, in_array( $without, Vantage_Consent::WITHOUT, true ) ? $without : 'full' );
 		Vantage_Retention::set_days( isset( $_POST['retention_days'] ) ? (int) $_POST['retention_days'] : 0 );
 		update_option( 'vantage_keep_data', empty( $_POST['keep_data'] ) ? 0 : 1, false );
 		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings&privacy_saved=1#vantage-privacy' ) );

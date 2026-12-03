@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Vantage_REST_Admin {
 
-	const REPORTS = array( 'summary', 'conversions', 'attribution', 'sankey', 'traffic', 'dropoff', 'filters' );
+	const REPORTS = array( 'summary', 'conversions', 'attribution', 'sankey', 'traffic', 'dropoff', 'filters', 'visits' );
 
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register' ) );

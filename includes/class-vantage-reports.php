@@ -923,6 +923,82 @@ class Vantage_Reports {
 	}
 
 	/**
+	 * Visits by channel from the cookieless counts (vt_entries): every visitor
+	 * who entered the site, with or without consent. Counts only; no people,
+	 * so no conversions or paths here.
+	 *
+	 * @param array $args Raw args (start, end, group_by, campaign, channel).
+	 * @return array
+	 */
+	public static function visits( array $args = array() ) {
+		global $wpdb;
+		$a = self::parse_args( $args );
+		$e = Vantage_Schema::table( 'entries' );
+		// Hour rows; the range's end is HH:59:59, so an hour row is in range
+		// when its start is.
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB
+			$wpdb->prepare(
+				"SELECT utm_source, utm_medium, utm_campaign, click_key, ref_host, consented, SUM(visits) AS visits
+				 FROM `$e` WHERE hour BETWEEN %s AND %s
+				 GROUP BY utm_source, utm_medium, utm_campaign, click_key, ref_host, consented", // phpcs:ignore WordPress.DB
+				$a['start_utc'],
+				$a['end_utc']
+			),
+			ARRAY_A
+		);
+
+		$agg    = array();
+		$totals = array( 'visits' => 0, 'with_consent' => 0, 'without_consent' => 0 );
+		foreach ( (array) $rows as $r ) {
+			$t = self::classify(
+				array(
+					'utm_source'   => $r['utm_source'],
+					'utm_medium'   => $r['utm_medium'],
+					'utm_campaign' => $r['utm_campaign'],
+					'click_ids'    => $r['click_key'] ? wp_json_encode( array( $r['click_key'] => '1' ) ) : null,
+					'referrer'     => $r['ref_host'] ? 'https://' . $r['ref_host'] . '/' : null,
+				),
+				$a['group_by']
+			);
+			if ( '' !== $a['campaign'] && $t['campaign'] !== $a['campaign'] ) {
+				continue;
+			}
+			if ( '' !== $a['channel'] && self::base_channel( $t ) !== $a['channel'] ) {
+				continue;
+			}
+			$ch = $t['channel'];
+			if ( ! isset( $agg[ $ch ] ) ) {
+				$agg[ $ch ] = array( 'channel' => $ch, 'visits' => 0, 'with_consent' => 0, 'without_consent' => 0 );
+			}
+			$n   = (int) $r['visits'];
+			$key = $r['consented'] ? 'with_consent' : 'without_consent';
+			$agg[ $ch ]['visits'] += $n;
+			$agg[ $ch ][ $key ]   += $n;
+			$totals['visits']     += $n;
+			$totals[ $key ]       += $n;
+		}
+		$out = array_values( $agg );
+		foreach ( $out as &$r ) {
+			$r['consent_rate'] = $r['visits'] ? round( $r['with_consent'] / $r['visits'], 4 ) : 0;
+		}
+		unset( $r );
+		usort(
+			$out,
+			function ( $x, $y ) {
+				return ( $y['visits'] <=> $x['visits'] ) ?: strcmp( $x['channel'], $y['channel'] );
+			}
+		);
+		$totals['consent_rate'] = $totals['visits'] ? round( $totals['with_consent'] / $totals['visits'], 4 ) : 0;
+
+		return array(
+			'meta'    => self::meta( $a ) + array( 'without_consent_setting' => Vantage_Consent::without() ),
+			'note'    => 'Visits counted without cookies or ids, so they include visitors who did not consent. A visit is an entry to the site: a campaign link, a link from another site, or a direct visit. Clicks between pages, reloads and back/forward are not counted. Not unique people: one person visiting twice counts twice.',
+			'totals'  => $totals,
+			'rows'    => $out,
+		);
+	}
+
+	/**
 	 * Headline numbers + top paths for the dashboard tiles.
 	 */
 	public static function summary( array $args = array() ) {
@@ -973,12 +1049,33 @@ class Vantage_Reports {
 			$top[] = array( 'path' => $path, 'conversions' => $n );
 		}
 
+		// Conversions credited without consent (one touch, from the form's page).
+		$conv_visitors = array();
+		foreach ( $journeys as $j ) {
+			$conv_visitors[] = (int) $j['conversion']['visitor_id'];
+		}
+		$cookieless = 0;
+		if ( $conv_visitors ) {
+			global $wpdb;
+			$v_t  = Vantage_Schema::table( 'visitors' );
+			$flag = array();
+			foreach ( self::chunks( array_unique( $conv_visitors ) ) as $in ) {
+				foreach ( $wpdb->get_col( "SELECT id FROM `$v_t` WHERE cookieless = 1 AND id IN ($in)" ) as $id ) { // phpcs:ignore WordPress.DB
+					$flag[ (int) $id ] = true;
+				}
+			}
+			foreach ( $conv_visitors as $id ) {
+				$cookieless += isset( $flag[ $id ] ) ? 1 : 0;
+			}
+		}
+
 		return array(
 			'meta'                   => self::meta( $a ),
 			'people'                 => $active,
 			'touches'                => $touches,
 			'conversions'            => count( $journeys ),
 			'converting_people'      => count( $converters ),
+			'conversions_without_consent' => $cookieless,
 			// Of the people active in range, the share who converted in range.
 			'conversion_rate'        => $active ? round( count( array_intersect_key( $converters, $active_set ) ) / $active, 4 ) : 0,
 			'avg_touches_to_convert' => $lens ? round( array_sum( $lens ) / count( $lens ), 2 ) : null,

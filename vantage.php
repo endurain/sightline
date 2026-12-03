@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       Vantage
  * Plugin URI:        https://getcompario.com/vantage
- * Description:       Privacy-first multi-touch attribution. Captures UTM/ad-click touches, stores them first-party, and visualizes the path to conversion. Consent mode, retention and erasure built in.
- * Version:           0.10.0
+ * Description:       Privacy-first multi-touch attribution. Captures UTM/ad-click touches, stores them first-party, and visualizes the path to conversion. Consent mode (with cookieless counting for visitors who decline), retention and erasure built in.
+ * Version:           0.11.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Zac Sanders
@@ -18,8 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'VANTAGE_VERSION', '0.10.0' );
-define( 'VANTAGE_DB_VERSION', '1' );
+define( 'VANTAGE_VERSION', '0.11.0' );
+define( 'VANTAGE_DB_VERSION', '2' );
 define( 'VANTAGE_FILE', __FILE__ );
 define( 'VANTAGE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VANTAGE_URL', plugin_dir_url( __FILE__ ) );
@@ -38,6 +38,7 @@ require_once VANTAGE_DIR . 'includes/class-vantage-db-sink.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-sinks.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-bots.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-rest.php';
+require_once VANTAGE_DIR . 'includes/class-vantage-entries.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-forms.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-iframe.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-reports.php';
@@ -51,6 +52,7 @@ Vantage_Retention::init();
 Vantage_Erasure::init();
 Vantage_Capture::init();
 Vantage_REST::init();
+Vantage_Entries::init();
 Vantage_Forms::init();
 Vantage_Iframe::init();
 Vantage_REST_Admin::init();
