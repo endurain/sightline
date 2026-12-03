@@ -318,6 +318,8 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 40 | **Testing gap:** only PHP 8.2 + current WordPress are tested. The plugin header claims PHP 7.4+ and WP 6.0+; nothing checks those (e.g. a PHP 8-only function would break 7.4 sites) | Open: CI matrix over PHP 7.4 / 8.1 / 8.3 and WP 6.0 / latest, or raise the stated minimums |
 | 42 | Found while testing consent (0.10.0 dev): after consent was withdrawn, any call to the browser API (`Vantage.sync()`, `getAnonId()`) re-created the `vt_anon` id cookie, because reading the id creates one when missing. Nothing was sent, but a withdrawn visitor got a new identifier | Resolved in 0.10.0: no id is created while capture isn't active; `Vantage.sync()` is a no-op then. Caught by `tests/browser/consent-client.js` ("next page without a signal stays off") |
 | 47 | Found in self-review (0.10.0 dev): the first consent build made capture.js depend on the WP Consent API's script handle so it ran first. If any plugin deregisters that handle (some banners ship their own copy), WordPress silently drops every script that depends on it, so capture would stop with no error | Resolved before commit: no dependency; config `consent.api` tells capture.js to decide at DOMContentLoaded when the API's script (printed later) isn't loaded yet. Test checks capture.js prints first and the opt-in cases still pass |
+| 48 | Found in self-review (0.10.0 dev): the first pepper fingerprint was recorded from the *active* pepper on first use. On a site upgrading from 0.9.x whose owner had already put a different `VANTAGE_PEPPER` in wp-config, Vantage would have recorded the wrong one and never warned | Resolved before commit: the first fingerprint comes from the database copy when one exists (it made the existing hashes). Test: "on upgrade the fingerprint records the pepper that made the existing hashes", shown to fail against the first version |
+| 49 | Found in self-review (0.10.0 dev): the retention job's "more rows left, run again" step checked a hook name that never exists, so it was harmless but wrong | Resolved before commit (WordPress already ignores a duplicate run within 10 minutes). Test: with the loop cut to one batch, the "deletes past one batch" check fails |
 | 43 | Consent: a visitor who agrees only after moving to another page loses the landing page's campaign (nothing may be stored before consent, so it can't be carried over) | Known limit, documented in the user guide |
 | 44 | Consent: Google Consent Mode signals (`gtag('consent', ...)`, e.g. from banners that only speak Google's API) are not read. Such sites must use "Always wait" plus `window.vantageConsent` | Open: read `analytics_storage` / `ad_storage` from the dataLayer if customers ask |
 | 45 | Phase 6 plan listed "which forms to track" in Settings; not built (every supported form plugin is tracked) | Open, build on demand |
@@ -500,7 +502,8 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
 - Proven: each new test fails against broken code (one-batch retention,
   active-pepper-only erasure, old fingerprint logic: 6 failures; consent gate
   off: 13 failures; precision fix off: 1 failure).
-- Found and fixed while testing: #42 (withdrawn visitor's id re-created). The
+- Found and fixed while building: #42 (withdrawn visitor's id re-created), #47
+  (script dependency could drop capture.js), #48 (upgrade fingerprint), #49. The
   existing `admin-keys.js` test picked up the new pepper field instead of the new
   key (selector scoped to the AI section; product unaffected).
 
