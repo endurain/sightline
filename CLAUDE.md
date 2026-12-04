@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#64), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#66), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
@@ -33,7 +33,7 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   journey stats without them (0.11.1); iframe forms get the landing campaign
   without consent, also with the WP Consent API (0.11.2) + form fields use the
   customer's own names, standard utm_* (last touch) by default (0.12.0).
-- Next: see "Known gaps / next work" in BUILD_LOG (test hardening #39-#41,
+- Next: see "Known gaps / next work" in BUILD_LOG (test hardening #40-#41; CI #39 done,
   pre-ship blockers #8 #15 #34 #57, real consent banners #46).
   **Open owner decisions D1-D8** (incl. beyond WordPress, the repo workflow,
   the agent-run support goal, site domain and noindex): the index at the top
@@ -81,7 +81,11 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 `tests/` has end-to-end checks for the form integrations (see `tests/README.md`;
 run `sh tests/run.sh` with the env vars set; this machine's values are in the
 site-level CLAUDE.md). Older phases were verified with suites that were lost, so
-they have no automated tests yet. How things are verified:
+they have no automated tests yet. GitHub Actions runs the whole suite on every
+pull request (`.github/workflows/tests.yml`, job `tests`, about 5 minutes) on a
+throwaway WordPress built by `tests/ci/setup-wp.sh`; wait for it to pass before
+reporting a pull request ready. A new test page or fixture goes in
+`tests/php/setup-forms.php` so CI gets it too. How things are verified:
 
 - PHP: load `wp-load.php` from the CLI and call classes / `rest_do_request()`.
 - Live HTTP: POST to `/wp-json/vantage/v1/collect` with an `Origin` of the site.

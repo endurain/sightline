@@ -361,7 +361,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 37 | capture.js sent the whole unsent backlog in one request, but the server keeps 20 touches per request, and the client then marked all of them sent: touches past 20 were lost. A large backlog could also exceed the browser's 64 KB keepalive limit and fail on every page | Resolved in 0.8.3: batches of up to 20 touches and under 60 KB, sent one after another; values cut to the server's lengths at capture. Test proven against the old code (stored 20 of 45; now 45 of 45). Historic data: only visitors with more than 20 unsent touches at once (rare) lost touches; can't be backfilled |
 | 38 | The AI endpoint is tested with the official MCP SDK client against the http dev site, but not yet from Claude.ai / ChatGPT / Claude Desktop against a public HTTPS site, and the web apps' connector screens need OAuth (v2) | Open: test on a staging site with HTTPS; build OAuth when a customer needs the web apps |
 | 34 | **Security:** no dedicated line-by-line security review has been done yet (the 2026-11-26 assessment was informed, not an audit). `/security-review` failed because `origin/HEAD` isn't set in this repo | Open, **pre-ship**: run `git remote set-head origin main`, then `/security-review` (or `/code-review` at high) from the plugin folder |
-| 39 | **Testing gap:** `tests/` only runs on the dev machine against a live Local site. Nothing runs on push, so a break is caught only if someone runs `run.sh` | Open: GitHub Actions job (WordPress + MySQL service, the PHP tests at least; browser tests if practical) |
+| 39 | **Testing gap:** `tests/` only runs on the dev machine against a live Local site. Nothing runs on push, so a break is caught only if someone runs `run.sh` | Resolved 2026-12-04: `.github/workflows/tests.yml` runs the whole suite (all 406 checks, PHP and browser) on every pull request and on pushes to `phase-5` / `main`, on a throwaway WordPress built by `tests/ci/setup-wp.sh` (form plugins pinned to the dev site's versions, PHP 8.2, the runner's MySQL and Chrome). About 5 minutes. A deliberate break (standard `utm_*` names given the first touch) failed it in the PHP and browser tests |
 | 40 | **Testing gap:** only PHP 8.2 + current WordPress are tested. The plugin header claims PHP 7.4+ and WP 6.0+; nothing checks those (e.g. a PHP 8-only function would break 7.4 sites) | Open: CI matrix over PHP 7.4 / 8.1 / 8.3 and WP 6.0 / latest, or raise the stated minimums |
 | 42 | Found while testing consent (0.10.0 dev): after consent was withdrawn, any call to the browser API (`Vantage.sync()`, `getAnonId()`) re-created the `vt_anon` id cookie, because reading the id creates one when missing. Nothing was sent, but a withdrawn visitor got a new identifier | Resolved in 0.10.0: no id is created while capture isn't active; `Vantage.sync()` is a no-op then. Caught by `tests/browser/consent-client.js` ("next page without a signal stays off") |
 | 47 | Found in self-review (0.10.0 dev): the first consent build made capture.js depend on the WP Consent API's script handle so it ran first. If any plugin deregisters that handle (some banners ship their own copy), WordPress silently drops every script that depends on it, so capture would stop with no error | Resolved before commit: no dependency; config `consent.api` tells capture.js to decide at DOMContentLoaded when the API's script (printed later) isn't loaded yet. Test checks capture.js prints first and the opt-in cases still pass |
@@ -379,6 +379,8 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 61 | Same cause as #60, not fixed: the Sankey and the attribution models include conversions without consent as one-step journeys. Last touch is right for them; first touch, linear and position-based give the landing campaign full credit, though earlier visits may have happened | Open: decide whether to leave them out of the Sankey / models, or mark them (a "without consent" filter or node) |
 | 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | **Wrong as written** (owner challenged it, 2026-12-04): URL params need no id or storage, and in the default script order iframe forms already got the landing campaign in 0.11.0. Never tested then. The real gap is #62. Guide corrected in 0.11.2 |
 | 64 | **Planned: headless WordPress support** (WP as CMS, separate frontend such as Next.js or Astro). Not tested. capture.js is already framework-agnostic and /collect and /hit are REST, but on a headless site: nothing enqueues capture.js or prints `VantageConfig` (a hand copy goes stale); the frontend domain must be added via `vantage_allowed_hosts` or requests get 403; with WP on another domain the server-set `vt_anon` cookie doesn't apply (capture.js sends `credentials: 'same-origin'`), so ids fall back to script storage (Safari 7-day wipe, #18); conversions are recorded only when forms submit through WP (CF7 / Gravity REST with `vt_anon_id`), not when they post straight to HubSpot / Pardot; iframe deferral (output buffer) doesn't run, so iframe forms load twice; staff exclusion needs `?vantage_optout=1`; the WP Consent API isn't on the frontend (use `vantage:consent`). Recommended setup today: proxy `/wp-json/vantage/*` through the frontend domain (one origin: no allowed-host setting, no CORS, server cookie works) | Planned. Scope: (1) public cacheable config endpoint `/vantage/v1/config`, maybe an npm loader; (2) "allowed frontend domains" setting; (3) server-to-server conversion endpoint with API key for forms that skip WP (auth, rate limits, forgery); (4) headless setup guide (proxy, forms); (5) tests: static frontend on a second domain, proxied and cross-domain, in Chrome. Estimate: 1-4 about a day, 3 another day or so |
+| 65 | Found by the first CI run (#39): on a fresh site, `setup-forms.php` made the WPForms test form with `form->add()`, whose stored settings have no form id. WPForms renders `wpforms[id]` from them, so the form posted id 0 and every submission came back `{"success":false}`, no conversion. The dev site's form was older and had its id, so it never showed. A test-fixture bug; Vantage was not involved | Resolved 2026-12-04: `setup-forms.php` stores the id in the form's settings |
+| 66 | Found setting up CI (#39), environment only: right after a form plugin is activated, the next WP-CLI command can exit 0 having done nothing (an install, then an activation, were swallowed), and the first wp-admin visit shows WPForms' setup wizard instead of the page asked for (it took over the dashboard test). Likely the plugins' redirect-after-activation | Handled in CI: install everything, activate everything in one command, check each plugin is active and the iframe setting stuck, and visit wp-admin once as admin before the tests |
 | 63 | Found by `fields-test.php` while building 0.12.0: the settings parser split names on spaces too, so "Lead Source" would have been saved as two names, `Lead` and `Source`, filling any field with those names | Resolved before commit: split on commas and new lines only; a name with a space is refused with a reason. Test added |
 | 62 | Found while fixing #52: on sites with the WP Consent API (Complianz, CookieYes...), capture.js decides at DOMContentLoaded, after iframe-attribution.js has started waiting; it fired `vantage:waiting`, so iframe forms loaded without the campaign | Resolved in 0.11.2: in "full" mode on an entry page it fires `vantage:ready` (the API gives only this page's touch). Browser test with the API and an opt-in banner fails on the old code |
 | 53 | Without consent, the visit count is sent on consent, page leave or after 30 s. A browser killed without a pagehide / visibilitychange event (some mobile cases) loses the count, and a visitor who consents after 30 s is counted "without consent" | Known limit, in the user guide |
@@ -399,6 +401,10 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 - DB inspection via TablePlus / Adminer, or Local's bundled `mysql` + WP-CLI.
 - Browser tests: headless Chrome via puppeteer-core, with request interception
   stubbing Pardot/HubSpot/YouTube so iframe loads can be counted.
+- CI (#39, 2026-12-04): GitHub Actions runs the same suite on a throwaway
+  WordPress for every pull request (`.github/workflows/tests.yml`,
+  `tests/ci/setup-wp.sh`). Plugin versions there are pinned; change them in
+  that script and on the dev site together.
 
 ---
 
@@ -644,6 +650,16 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
 - Not tested: the tile hidden when there are no counts (counting off or a
   mid-range upgrade); it shares the card's condition, which is tested.
 
+### CI on GitHub (#39): VERIFIED 2026-12-04
+- [x] The whole suite runs on a GitHub runner: 406 checks pass, same count as
+  the dev site (run 47435529927).
+- [x] A deliberate break fails it: standard `utm_*` names given the first
+  touch failed `fields-test.php` and `fields-client.js`; the run went red.
+- [x] The changed `setup-forms.php` (iframe page, WPForms id) still sets up the
+  dev site; full suite there passes.
+- [ ] Not done: required status check on `phase-5` (set after this merges);
+  PHP / WP versions other than 8.2 / latest (#40).
+
 ### Risk register Tier 1 (#1-#6): VERIFIED 2026-11-24 (0.8.0)
 Each fix was attacked, not just exercised. Server checks (PHP, 82), HTTP against
 the live endpoint (30), headless Chrome (17); dashboard (26) and filter (19)
@@ -691,7 +707,7 @@ until the owner decides. Details are in the entries further down.
 | D2 | Beyond WordPress: own-site plugins (Craft, Drupal) or a hosted Vantage (Webflow, HubSpot CMS)? | See the entry below; design #64 as a CMS-neutral API either way |
 | D3 | The brief's bootstrap endpoint (`/hello`) | Don't build it |
 | D4 | Plugin repo workflow: one pull request per item into `phase-5` with branch protection, or keep committing to `phase-5` | One pull request per item (matches the site repo); until decided, commits go to `phase-5` |
-| D5 | When to start the agent-run support goal (entry below) | First step: plugin tests on a WordPress in GitHub CI (#39) |
+| D5 | When to start the agent-run support goal (entry below) | First step done: the tests run in GitHub CI (#39). Next would be the mailbox and a private ticket store |
 | D6 | Site (endurain/throughline): hide from search engines (noindex) until the placeholders are filled? | Yes, if the site URL will be shared before then |
 | D7 | Site: point getcomperio.com at it, and stay on GitHub Pages or move to Cloudflare Pages? | Cloudflare Pages once agents propose changes (a preview link per pull request) |
 | D8 | Site content: founder name and story, pronunciation, CTA destinations, Vantage availability wording, real Labs posts | Owner supplies; listed in the site's `CLAUDE.md` |
@@ -710,8 +726,8 @@ the no-renaming line).
     only a cleaned-up bug report here.
   - Escalated to the owner with a holding reply: pricing, refunds, legal or
     GDPR questions, security reports, angry mail.
-  - Needs the plugin tests running on a WordPress in GitHub CI (#39; today
-    they run only on the dev machine's site).
+  - Needs the plugin tests running on a WordPress in GitHub CI: done (#39,
+    2026-12-04).
   - Phase in: owner approves drafts, then automatic how-to replies, then
     automatic fix pull requests.
 - **Visitors without consent** (0.11.0, 2026-12-03; dashboard tile and demo data
@@ -721,8 +737,8 @@ the no-renaming line).
   banner (#46). Later: estimated totals (#55), other form plugins in this mode
   (#54), iframe forms (#52).
 - **Phase 6 is complete** (0.10.0, 2026-12-03) except the per-form choice (#45).
-  **Next:** test hardening: CI on GitHub (#39), PHP / WP version matrix (#40),
-  upgrade test (#41); then a real consent banner (#46) and the pre-ship blockers
+  **Next:** test hardening: CI on GitHub is done (#39, 2026-12-04); then the
+  PHP / WP version matrix (#40, a matrix on the CI job), upgrade test (#41); then a real consent banner (#46) and the pre-ship blockers
   (#8, #15, #34).
 - **Phase 5 is complete** (0.7.0) and **Tier 1 of the risk register** (0.8.0).
   **Next:** Phase 6 (privacy, settings, retention, deletion), or the register's
