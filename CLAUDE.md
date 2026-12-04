@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#66), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#67), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
@@ -114,3 +114,37 @@ Gotchas that each cost real time:
 - The shell is zsh: unquoted `$var` lists don't word-split; macOS grep `-Z`
   doesn't NUL-separate. Use `find -exec`.
 - The REST admin cookie for tests expires after 2 hours.
+
+## Releases and rollback
+
+**Releasing** (only when the owner asks for a release):
+1. In a pull request: set the version in both places in `vantage.php` (the
+   `Version:` header and `VANTAGE_VERSION`), plus `VANTAGE_DB_VERSION` if the
+   schema changed. CI passes, the owner merges to `main`.
+2. Tag that commit on `main`: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`.
+3. `.github/workflows/release.yml` runs the suite on the tagged commit, checks
+   the tag matches the version, builds `vantage-X.Y.Z.zip` and publishes a
+   GitHub release with it and its SHA-256. Report the release link.
+
+What ships in the zip is set by `.gitattributes` (`export-ignore`): tests,
+tools, `.github`, this file and the dev docs stay out. A new dev-only file or
+folder goes there too. Dry run (builds the zip as an artifact, publishes
+nothing): automatic on a pull request that changes `release.yml` or
+`.gitattributes`, or Actions > Release > Run workflow.
+
+Never move, re-push or delete a tag or a release: a version number always
+means the same zip.
+
+**A bug reaches customers:**
+1. Stop the damage: the customer installs the last good zip from its release
+   page (Plugins > Add New > Upload, "Replace current with uploaded").
+   Settings and data stay. Downgrading across a schema change
+   (`VANTAGE_DB_VERSION`) is untested (#67): say so before advising it.
+2. Fix forward in a pull request: GitHub's **Revert** button on the merged pull
+   request that caused it, or a fix with a test that fails without it. CI
+   passes, the owner merges.
+3. Release a patch version (vX.Y.Z+1) as above.
+
+Never `git reset` or force-push `main` / `phase-5` to undo a change (both are
+protected against it): revert instead, so history and everyone's copies stay
+intact.
