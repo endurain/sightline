@@ -128,8 +128,9 @@ Gotchas that each cost real time:
 
 What ships in the zip is set by `.gitattributes` (`export-ignore`): tests,
 tools, `.github`, this file and the dev docs stay out. A new dev-only file or
-folder goes there too. Dry run: Actions > Release > Run workflow (builds the
-zip as an artifact, publishes nothing).
+folder goes there too. Dry run (builds the zip as an artifact, publishes
+nothing): automatic on a pull request that changes `release.yml` or
+`.gitattributes`, or Actions > Release > Run workflow.
 
 Never move, re-push or delete a tag or a release: a version number always
 means the same zip.

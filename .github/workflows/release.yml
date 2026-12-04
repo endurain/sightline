@@ -6,13 +6,16 @@
 #   4. publishes a GitHub release with the zip and its SHA-256.
 # Every past version stays downloadable from its release page, for rollback.
 #
-# Run it by hand (Actions > Release > Run workflow) for a dry run: same tests,
-# checks and zip, kept as a workflow artifact, nothing published.
+# Dry run (same tests, checks and zip, kept as a workflow artifact, nothing
+# published): automatically on a pull request that changes this file or
+# .gitattributes (what ships), or by hand (Actions > Release > Run workflow).
 name: Release
 
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml', '.gitattributes']
   workflow_dispatch:
 
 permissions:
