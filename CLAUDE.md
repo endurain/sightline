@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#63), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#64), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
