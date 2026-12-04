@@ -1,0 +1,71 @@
+# Publishes a plugin release: push a tag vX.Y.Z on main and this
+#   1. runs the full test suite on that exact commit (tests.yml),
+#   2. checks the tag matches the version in vantage.php (header + constant),
+#   3. builds vantage-X.Y.Z.zip with git archive (what ships: .gitattributes),
+#      checks what's in it,
+#   4. publishes a GitHub release with the zip and its SHA-256.
+# Every past version stays downloadable from its release page, for rollback.
+#
+# Run it by hand (Actions > Release > Run workflow) for a dry run: same tests,
+# checks and zip, kept as a workflow artifact, nothing published.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version check
+        id: version
+        run: |
+          CONST=$(sed -n "s/^define( 'VANTAGE_VERSION', '\([^']*\)' );/\1/p" vantage.php)
+          HEADER=$(sed -n 's/^ \* Version: *//p' vantage.php | tr -d '[:space:]')
+          echo "constant=$CONST header=$HEADER ref=$GITHUB_REF_NAME"
+          [ -n "$CONST" ] && [ "$CONST" = "$HEADER" ] || { echo "::error::VANTAGE_VERSION ($CONST) and the header Version ($HEADER) differ"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$CONST" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match the plugin version $CONST (expected v$CONST)"; exit 1
+          fi
+          echo "version=$CONST" >> "$GITHUB_OUTPUT"
+
+      - name: Build the zip
+        run: |
+          ZIP="vantage-${{ steps.version.outputs.version }}.zip"
+          git archive --format=zip --prefix=vantage/ -o "$ZIP" HEAD
+          unzip -Z1 "$ZIP" > contents.txt
+          grep -qx 'vantage/vantage.php' contents.txt || { echo "::error::vantage/vantage.php missing"; exit 1; }
+          if grep -E '^vantage/(tests|tools|\.github)/|^vantage/(CLAUDE|BUILD_PLAN)\.md$|^vantage/docs/(BUILD_LOG|DEV_NOTES)\.md$|^vantage/docs/internal/' contents.txt; then
+            echo "::error::dev-only files in the zip (above)"; exit 1
+          fi
+          sha256sum "$ZIP" > "$ZIP.sha256"
+          echo "$(wc -l < contents.txt) files"; cat "$ZIP.sha256"
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          gh release create "$GITHUB_REF_NAME" "vantage-$V.zip" "vantage-$V.zip.sha256" \
+            --title "Vantage $V" --generate-notes --verify-tag
+
+      - name: Keep the zip (dry run)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vantage-${{ steps.version.outputs.version }}-dry-run
+          path: vantage-*.zip*

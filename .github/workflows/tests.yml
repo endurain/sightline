@@ -11,6 +11,7 @@ on:
   push:
     branches: [phase-5, main]
   workflow_dispatch:
+  workflow_call: # the release workflow runs the suite before building a zip
 
 permissions:
   contents: read
