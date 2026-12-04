@@ -69,6 +69,21 @@ jobs:
             --data-urlencode log=admin --data-urlencode pwd=admin --data-urlencode testcookie=1 "$VT_SITE/wp-login.php"
           for i in 1 2; do curl -sL -o /dev/null -b "$J" -c "$J" -w "wp-admin: %{http_code} %{url_effective}\n" "$VT_SITE/wp-admin/"; done
 
+      # TEMPORARY (debugging the WPForms submission on CI): log what WPForms
+      # receives and the errors it sets.
+      - name: Debug logger (temporary)
+        run: |
+          mkdir -p "$WP_ROOT/wp-content/mu-plugins"
+          cat > "$WP_ROOT/wp-content/mu-plugins/vt-debug.php" <<'PHP'
+          <?php
+          add_action( 'shutdown', function () {
+            if ( ! wp_doing_ajax() || empty( $_POST['action'] ) || 0 !== strpos( $_POST['action'], 'wpforms' ) ) { return; }
+            $p = function_exists( 'wpforms' ) && wpforms()->obj( 'process' ) ? wpforms()->obj( 'process' ) : null;
+            $line = array( 'action' => $_POST['action'], 'id' => $_POST['wpforms']['id'] ?? null, 'keys' => array_keys( (array) ( $_POST['wpforms'] ?? array() ) ), 'errors' => $p ? $p->errors : 'no process', 'last_error' => error_get_last() );
+            file_put_contents( WP_CONTENT_DIR . '/vt-debug.log', wp_json_encode( $line ) . "\n", FILE_APPEND );
+          } );
+          PHP
+
       - name: Test pages and demo data
         working-directory: wp/wp-content/plugins/vantage/tests
         run: |
@@ -88,3 +103,7 @@ jobs:
       - name: Web server log
         if: failure()
         run: tail -n 200 "$RUNNER_TEMP/server.log"
+
+      - name: Debug log (temporary)
+        if: failure()
+        run: cat "$WP_ROOT/wp-content/vt-debug.log" || true
