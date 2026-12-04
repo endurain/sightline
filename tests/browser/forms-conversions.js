@@ -25,7 +25,7 @@ const FORMS = {
         const { ctx, page } = await newVisitor(browser);
         // POSTs and failed requests, shown when a check fails.
         const net = [];
-        page.on('response', r => { if (r.request().method() === 'POST' || r.status() >= 400) { r.text().then(t => net.push(r.request().method() + ' ' + r.status() + ' ' + r.url().replace(SITE, '') + ' ' + t.replace(/\s+/g, ' ').slice(0, 160)), () => net.push(r.status() + ' ' + r.url())); } });
+        page.on('response', r => { if (r.request().method() === 'POST' || r.status() >= 400) { r.text().then(t => net.push(r.request().method() + ' ' + r.status() + ' ' + r.url().replace(SITE, '') + ' ' + t.replace(/\s+/g, ' ').slice(0, 160) + (r.request().method() === 'POST' ? ' sent: ' + String(r.request().postData() || '(no body visible)').replace(/\s+/g, ' ').slice(0, 400) : '')), () => net.push(r.status() + ' ' + r.url())); } });
         page.on('requestfailed', r => net.push('FAILED ' + r.url().replace(SITE, '') + ' ' + (r.failure() || {}).errorText));
         page.on('pageerror', e => net.push('JS ' + String(e).slice(0, 160)));
         const campaign = name + (invalid ? 'bad' : 'ok') + Date.now();
