@@ -2,7 +2,8 @@
 /**
  * Creates the "Vantage Test" form in each installed test form plugin, with CRM
  * pass-through fields named the way that plugin names fields, and one page per
- * form. Also a raw-markup page imitating Elementor Pro and Gravity Forms output.
+ * form. Also a raw-markup page imitating Elementor Pro and Gravity Forms output,
+ * and the iframe page (a Pardot form, a video and a look-alike domain).
  * Idempotent: reuses what it already made. Prints the pages it made.
  *
  * Needs (each optional; missing plugins are skipped): Contact Form 7, WPForms Lite,
@@ -182,5 +183,16 @@ $html          = '<!-- wp:html -->
 </form>
 <!-- /wp:html -->';
 $out['markup'] = vt_page( 'vantage-markup-test', 'Vantage Markup Test', $html );
+
+/* ---- Iframe forms: a Pardot form (allowlisted), a video (not), a look-alike domain (not), and a CF7 form ---- */
+$iframes = '<!-- wp:html -->
+<iframe id="sl-pardot" src="https://go.pardot.com/l/123/2026-01-01/abc?existing=1" width="400" height="300"></iframe>
+<iframe id="sl-yt" src="https://www.youtube.com/embed/xyz" width="400" height="300"></iframe>
+<iframe id="sl-evil" src="https://go.pardot.com.evil.test/x" width="400" height="300"></iframe>
+<!-- /wp:html -->';
+if ( isset( $cf ) ) {
+	$iframes .= "\n[contact-form-7 id=\"" . $cf->id() . "\"]";
+}
+$out['iframe'] = vt_page( 'vantage-iframe-test', 'Vantage Iframe Test', $iframes );
 
 echo wp_json_encode( $out ), "\n";
