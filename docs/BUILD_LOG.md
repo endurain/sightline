@@ -690,7 +690,7 @@ until the owner decides. Details are in the entries further down.
 | D1 | How the Sankey and attribution models treat one-touch conversions without consent (#61) | Leave them out of both, show the count beside them |
 | D2 | Beyond WordPress: own-site plugins (Craft, Drupal) or a hosted Vantage (Webflow, HubSpot CMS)? | See the entry below; design #64 as a CMS-neutral API either way |
 | D3 | The brief's bootstrap endpoint (`/hello`) | Don't build it |
-| D4 | Plugin repo workflow: one pull request per item into `phase-5` with branch protection, or keep committing to `phase-5` | One pull request per item (matches the site repo); until decided, commits go to `phase-5` |
+| D4 | Plugin repo workflow | **Decided 2026-12-04:** one pull request per item into `phase-5`; `phase-5` and `main` protected (pull requests only). Required test checks follow with CI (#39) |
 | D5 | When to start the agent-run support goal (entry below) | First step: plugin tests on a WordPress in GitHub CI (#39) |
 | D6 | Site (endurain/throughline): hide from search engines (noindex) until the placeholders are filled? | Yes, if the site URL will be shared before then |
 | D7 | Site: point getcomperio.com at it, and stay on GitHub Pages or move to Cloudflare Pages? | Cloudflare Pages once agents propose changes (a preview link per pull request) |
