@@ -27,18 +27,17 @@ wp core install --url="$URL" --title="Vantage CI" --admin_user=admin --admin_pas
 wp rewrite structure '/%postname%/'
 wp theme install twentytwentyfive --activate
 
-# Form plugins, pinned to the versions the suite was verified with.
-wp plugin install contact-form-7 --version=6.1.4 --activate
-wp plugin install wpforms-lite --version=2.0.5.1 --activate
-# Formidable is installed and activated in two steps, and checked, because a
-# failure during its activation can exit without an error.
+# Form plugins, pinned to the versions the suite was verified with. All are
+# installed before any is activated: with WPForms active, installing Formidable
+# printed nothing and installed nothing (exit 0).
+wp plugin install contact-form-7 --version=6.1.4
+wp plugin install wpforms-lite --version=2.0.5.1
 wp plugin install formidable --version=7.1.1
-wp plugin activate formidable
-wp plugin install fluentform --version=6.2.17 --activate
-wp plugin install ninja-forms --version=3.16.2 --activate
+wp plugin install fluentform --version=6.2.17
+wp plugin install ninja-forms --version=3.16.2
 # Installed, not active: consent-client.js switches it on and off.
 wp plugin install wp-consent-api --version=2.1.0
-
+wp plugin activate contact-form-7 wpforms-lite formidable fluentform ninja-forms
 wp plugin activate vantage
 # The suite expects iframe attribution on (Settings > Iframe forms).
 wp option update vantage_iframe_enabled 1
