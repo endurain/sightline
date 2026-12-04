@@ -79,6 +79,11 @@ if ( function_exists( 'wpforms' ) ) {
 		wpforms()->form->update( $wid, $data );
 	}
 	$data = wpforms()->form->get( $wid, array( 'content_only' => true ) );
+	// The form's settings must carry its own id: WPForms renders wpforms[id]
+	// from it, and a form created through form->add() on a fresh site has none,
+	// so every submission came back {"success":false} (#65).
+	$dirty = (int) ( $data['id'] ?? 0 ) !== $wid;
+	$data['id'] = $wid;
 	$have = false;
 	foreach ( (array) $data['fields'] as $fl ) {
 		if ( 'vt_first_utm_source' === ( $fl['css'] ?? '' ) ) {
@@ -89,6 +94,9 @@ if ( function_exists( 'wpforms' ) ) {
 		$next                    = max( (int) ( $data['field_id'] ?? 0 ), max( array_keys( $data['fields'] ) ) + 1 );
 		$data['fields'][ $next ] = array( 'id' => (string) $next, 'type' => 'text', 'label' => 'vt first source', 'css' => 'vt_first_utm_source', 'size' => 'medium' );
 		$data['field_id']        = $next + 1;
+		$dirty                   = true;
+	}
+	if ( $dirty ) {
 		wpforms()->form->update( $wid, $data );
 	}
 	$out['wpforms'] = vt_page( 'vantage-wpforms-test', 'Vantage WPForms Test', '[wpforms id="' . $wid . '"]' );
