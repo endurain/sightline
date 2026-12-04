@@ -574,21 +574,39 @@
 	function renderTiles() {
 		var s = data.summary;
 		var top = s.top_paths && s.top_paths[0];
+		var vt = data.visits && data.visits.totals;
 		var tiles = [
 			{ label: 'Visitors', value: fmtInt(s.people), sub: plural(s.touches, 'touch', 'touches') + ' recorded' },
+			// All visits, counted with and without consent (hidden when there are
+			// no counts: counting off, or a site upgraded mid-range).
+			vt && vt.visits ? { label: 'All visits', id: 'vt-tile-visits', value: fmtInt(vt.visits), sub: fmtPct(vt.consent_rate) + ' with consent',
+				action: { text: 'By channel', title: 'Visits by channel, with and without consent', run: function () {
+					showTab('traffic', true);
+					var card = document.getElementById('vt-visits-card');
+					if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+				} } } : null,
 			{ label: 'Conversions', value: fmtInt(s.conversions), sub: plural(s.converting_people, 'person', 'people') + ' converted' +
 				(s.conversions_without_consent ? ', ' + fmtInt(s.conversions_without_consent) + ' without consent' : '') },
 			{ label: 'Conversion rate', value: fmtPct(s.conversion_rate), sub: 'of visitors in range' },
-			{ label: 'Touches per conversion', key: true, value: fmtDec(s.avg_touches_to_convert, 2), sub: 'average per conversion' },
-			{ label: 'Days to convert', value: fmtDec(s.median_days_to_convert, 1), sub: 'median per conversion' },
+			// Conversions without consent have one touch by design, so the
+			// journey stats leave them out (the summary's journey_conversions).
+			{ label: 'Touches per conversion', key: true, value: fmtDec(s.avg_touches_to_convert, 2), sub: s.conversions_without_consent ? 'average, conversions with consent' : 'average per conversion' },
+			{ label: 'Days to convert', value: fmtDec(s.median_days_to_convert, 1), sub: s.conversions_without_consent ? 'median, conversions with consent' : 'median per conversion' },
 			{ label: 'Top converting path', path: true, value: top ? top.path : 'n/a', sub: top ? plural(top.conversions, 'conversion', 'conversions') : '' }
-		];
+		].filter(Boolean);
 		clear(ui.tiles);
+		// The path tile is wider; the rest share the row equally.
+		ui.tiles.style.setProperty('--vt-tiles', String(tiles.length - 1));
 		tiles.forEach(function (t) {
-			ui.tiles.appendChild(h('div', { class: 'vt-tile' + (t.key ? ' is-key' : '') + (t.path ? ' is-path' : '') }, [
+			var sub = h('div', { class: 'vt-tile-sub', text: t.sub });
+			if (t.action) {
+				sub.appendChild(h('br'));
+				sub.appendChild(h('button', { type: 'button', class: 'vt-tile-link', title: t.action.title, text: t.action.text + ' \u2192', onclick: t.action.run }));
+			}
+			ui.tiles.appendChild(h('div', { class: 'vt-tile' + (t.key ? ' is-key' : '') + (t.path ? ' is-path' : ''), id: t.id || null }, [
 				h('div', { class: 'vt-tile-label', text: t.label }),
 				h('div', { class: 'vt-tile-value', text: t.value, title: t.path ? t.value : null }),
-				h('div', { class: 'vt-tile-sub', text: t.sub })
+				sub
 			]));
 		});
 	}

@@ -82,7 +82,11 @@ class Vantage_Seeder {
 
 		for ( $i = 0; $i < $num_visitors; $i++ ) {
 
-			$num_touches    = self::weighted_touch_count();
+			// About 4% are visitors without consent who filled in a form on the
+			// page they landed on: one touch, converted, no visitor id kept in
+			// their browser (Vantage_DB_Sink::record_cookieless in production).
+			$cookieless     = ( wp_rand( 1, 100 ) <= 4 );
+			$num_touches    = $cookieless ? 1 : self::weighted_touch_count();
 			$start_days_ago = wp_rand( 1, 90 );
 			$first_seen_ts  = $now - ( $start_days_ago * DAY_IN_SECONDS ) - wp_rand( 0, DAY_IN_SECONDS );
 
@@ -107,9 +111,13 @@ class Vantage_Seeder {
 				$touch_times[] = end( $touch_times ) + $g;
 			}
 			$last_seen_ts = end( $touch_times );
+			if ( $cookieless ) {
+				// The form is sent a few minutes after landing.
+				$last_seen_ts = min( $now, $first_seen_ts + wp_rand( MINUTE_IN_SECONDS, 15 * MINUTE_IN_SECONDS ) );
+			}
 
-			// About 22% convert.
-			$converts     = ( wp_rand( 1, 100 ) <= 22 );
+			// About 22% convert (all of the cookieless ones, by definition).
+			$converts     = $cookieless || ( wp_rand( 1, 100 ) <= 22 );
 			$hashed_email = null;
 			if ( $converts ) {
 				// Fake email, hashed then discarded, same as production.
@@ -125,6 +133,7 @@ class Vantage_Seeder {
 					'hashed_email' => $hashed_email,
 					'first_seen'   => gmdate( 'Y-m-d H:i:s', $first_seen_ts ),
 					'last_seen'    => gmdate( 'Y-m-d H:i:s', $last_seen_ts ),
+					'cookieless'   => $cookieless ? 1 : 0,
 				)
 			);
 			$visitor_id = (int) $wpdb->insert_id;
@@ -132,8 +141,12 @@ class Vantage_Seeder {
 				continue;
 			}
 
+			$landing = home_url( '/contact/' );
 			foreach ( $touch_times as $idx => $tt ) {
 				$touch = self::make_touch( $channels, $idx );
+				if ( $cookieless ) {
+					$landing = $touch['landing_url'];
+				}
 				$wpdb->insert(
 					$touches_t,
 					array(
@@ -158,7 +171,7 @@ class Vantage_Seeder {
 						'visitor_id'      => $visitor_id,
 						'form_id'         => 'demo-form-' . wp_rand( 1, 3 ),
 						'form_type'       => 'seed',
-						'page_url'        => home_url( '/contact/' ),
+						'page_url'        => $landing,
 						'conversion_time' => gmdate( 'Y-m-d H:i:s', $last_seen_ts ),
 					)
 				);
@@ -174,17 +187,19 @@ class Vantage_Seeder {
 
 	/**
 	 * Demo visit counts (vt_entries) matching the seeded touches: each touch
-	 * is a visit with consent, and about 60% as many again arrive without
-	 * consent (no touch stored for those, only the count). Rebuilt from all
-	 * touches, so the table is emptied first.
+	 * of a consenting visitor is a visit with consent, and about 60% as many
+	 * again arrive without consent (no touch stored for those, only the
+	 * count). A cookieless visitor's touch is their one visit without consent.
+	 * Rebuilt from all touches, so the table is emptied first.
 	 */
 	public static function seed_entries() {
 		global $wpdb;
 		$e = Vantage_Schema::table( 'entries' );
 		$t = Vantage_Schema::table( 'touches' );
 		$wpdb->query( "TRUNCATE TABLE `$e`" ); // phpcs:ignore WordPress.DB
+		$v = Vantage_Schema::table( 'visitors' );
 		// phpcs:ignore WordPress.DB
-		$rows = $wpdb->get_results( "SELECT utm_source, utm_medium, utm_campaign, click_ids, referrer, touch_time FROM `$t`", ARRAY_A );
+		$rows = $wpdb->get_results( "SELECT t.utm_source, t.utm_medium, t.utm_campaign, t.click_ids, t.referrer, t.touch_time, v.cookieless FROM `$t` t JOIN `$v` v ON v.id = t.visitor_id", ARRAY_A );
 		foreach ( $rows as $r ) {
 			$ids  = $r['click_ids'] ? json_decode( $r['click_ids'], true ) : null;
 			$d    = Vantage_Entries::clean(
@@ -197,6 +212,10 @@ class Vantage_Seeder {
 				)
 			);
 			$hour = substr( $r['touch_time'], 0, 13 ) . ':00:00';
+			if ( (int) $r['cookieless'] ) {
+				Vantage_Entries::count( $d, false, $hour );
+				continue;
+			}
 			Vantage_Entries::count( $d, true, $hour );
 			if ( wp_rand( 1, 100 ) <= 60 ) {
 				Vantage_Entries::count( $d, false, $hour );

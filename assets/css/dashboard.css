@@ -191,7 +191,9 @@ body.toplevel_page_vantage .vt-dash-wrap { margin-top: 0; }
 
 .vt-tiles {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr);
+	/* --vt-tiles: number of regular tiles, set by dashboard.js (the All visits
+	   tile is only there when visits are counted). */
+	grid-template-columns: repeat(var(--vt-tiles, 5), minmax(0, 1fr)) minmax(0, 1.5fr);
 	border-bottom: 1px solid var(--vt-rule);
 }
 .vt-tile {
@@ -234,6 +236,18 @@ body.toplevel_page_vantage .vt-dash-wrap { margin-top: 0; }
 	font-size: 11px;
 	color: var(--vt-ink-2);
 }
+.vt-tile-link {
+	font: inherit;
+	color: var(--vt-navy);
+	background: none;
+	border: 0;
+	padding: 0;
+	margin-top: 2px;
+	cursor: pointer;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.vt-tile-link:hover, .vt-tile-link:focus-visible { color: var(--vt-navy-deep); }
 /* The multi-touch proof tile carries the accent. */
 .vt-tile.is-key .vt-tile-label::before { /* the multi-touch proof */
 	content: "";

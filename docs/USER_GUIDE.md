@@ -107,9 +107,13 @@ Open **Vantage > Dashboard** in wp-admin.
 
 - **Filters** (top row) apply to everything below: date range, campaign, channel,
   and whether channels are grouped by source or by source + campaign.
-- **Tiles:** visitors, conversions, conversion rate, **touches per conversion**
-  (how many touches it really takes; single-touch tools can't show this), and the
-  top converting path.
+- **Tiles:** visitors, **all visits** (every entry to the site, with and without
+  consent, and the share who consented; **By channel** opens the breakdown),
+  conversions, conversion rate, **touches per conversion** (how many touches it
+  really takes; single-touch tools can't show this), days to convert, and the top
+  converting path. Conversions credited without consent have one touch by design,
+  so touches per conversion, days to convert, the top paths and the top first
+  touch leave them out; the tiles say so when there are any.
 - **Conversion paths:** the Sankey shows each conversion's touches in order, left
   to right. Hover a node or flow for exact numbers; **Table** shows the same data
   as a table. **+ Non-converters** adds the visitors who didn't convert. Below it:
@@ -251,8 +255,9 @@ stored in their browser and without an id:
     site, or a direct visit), Vantage counts one visit for that source. It keeps a
     number per hour and source, and nothing about the visitor: no id, no IP
     address, no page address. Clicks between your pages, reloads and the back
-    button aren't counted. The dashboard shows these on **Traffic & drop-off >
-    All visits, with and without consent**, with the share who consented.
+    button aren't counted. The dashboard shows the total in the **All visits**
+    tile and by channel on **Traffic & drop-off > All visits, with and without
+    consent**, with the share who consented.
   - *Forms:* on the page the visitor landed on, Vantage puts that page's campaign
     in a hidden field of each form (and in your CRM fields). If they submit a form
     there, the submission is credited to that campaign, as a one-touch journey.
@@ -264,7 +269,9 @@ stored in their browser and without an id:
 
 What the trade-offs mean:
 - Visitors without consent never get multi-touch journeys, only the one touch.
-  The dashboard's conversions tile says how many conversions came that way.
+  The dashboard's conversions tile says how many conversions came that way, and
+  the journey stats (touches per conversion, days to convert, top paths) leave
+  them out so they don't pull the averages toward one touch and zero days.
 - Crediting a form links a campaign to the person's (hashed) email without their
   consent. That relies on "legitimate interest" for knowing where your own leads
   came from; say so in your privacy policy, or pick "Count their visits only".

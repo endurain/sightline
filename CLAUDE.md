@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#49), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#61), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
@@ -19,7 +19,7 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 
 ## Status (2026-12-03)
 
-- Version **0.11.0** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
+- Version **0.11.1** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
 - Built: Phases 0-5 (capture, ingestion, forms, iframe attribution, reports API,
   admin dashboard) + risk-register Tier 1 hardening + conversions from
   Formidable / Fluent / Ninja / Elementor Pro (0.8.1) + CRM fields filled in
@@ -29,7 +29,8 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   server with API keys, 0.9.0) + Phase 6 privacy controls: consent mode, retention,
   erasure/export via WordPress privacy tools, pepper move/change detection,
   uninstall (0.10.0) + visitors without consent: cookieless visit counts and
-  landing-page form credit (0.11.0).
+  landing-page form credit (0.11.0); All visits tile, demo data without consent,
+  journey stats without them (0.11.1).
 - Next: see "Known gaps / next work" in BUILD_LOG (test hardening #39-#41,
   pre-ship blockers #8 #15 #34 #57, real consent banners #46).
 - **Log every bug when found** (BUILD_LOG issues table), including ones fixed on
@@ -77,7 +78,8 @@ they have no automated tests yet. How things are verified:
 - Live HTTP: POST to `/wp-json/vantage/v1/collect` with an `Origin` of the site.
 - Browser: headless Chrome via `puppeteer-core`.
 - Tag test traffic with `vt_selftest` in the landing URL and delete it after;
-  the seed data is 2,000 visitors / 4,132 touches / 431 conversions.
+  the seed data is 2,000 visitors (79 of them converters without consent) /
+  4,060 touches / 520 conversions / 6,372 counted visits in the default range.
 
 Gotchas that each cost real time:
 - **Headless Chrome is filtered by Vantage itself** (UA "HeadlessChrome",

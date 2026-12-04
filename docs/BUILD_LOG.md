@@ -14,7 +14,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 4 | Reporting backend (incl. traffic/drop-off) | Done | Yes — 51/51 fixture assertions; all 423 seed conversions match raw SQL; REST auth/validation checked (2026-11-20) |
 | 5 | Admin dashboard (Sankey + traffic view) | Done | Yes: 23/23 headless-Chrome checks (tiles/Sankey/traffic match the API under every filter, fold keeps column totals, XSS probe inert) + 19/19 filter-API checks vs raw SQL (2026-11-24) |
 | 6 | Privacy, settings, retention, deletion | Done (0.10.0), except a per-form tracking choice (#45) | Yes: `data-rights-test.php` 41 checks (retention, erasure/export, pepper states, uninstall), `consent-client.js` 26 browser checks against the WP Consent API 2.1.0 with a simulated banner, `admin-privacy.js` 12 (2026-12-03). Each new test shown to fail against deliberately broken code. Real banners (Complianz, CookieYes) not yet tried (#46) |
-| C1 | Visitors without consent: cookieless visit counts, landing-page form credit (0.11.0) | Done, except estimated totals (#55) | Yes: `cookieless-test.php` 33 checks (counter, visits report, form credit via $_POST / Fluent / Ninja, settings, summary, erasure, retention, schema upgrade 1 to 2 on a throwaway prefix), `cookieless-client.js` 22 browser checks (CF7 and Ninja submissions, reloads, internal pages, consent on the page, each setting), `admin-privacy.js` extended for the new setting (2026-12-03). Each new test shown to fail against deliberately broken code. Other form plugins in this mode #54; legal basis #57 |
+| C1 | Visitors without consent: cookieless visit counts, landing-page form credit (0.11.0) | Done, except estimated totals (#55) | Yes: `cookieless-test.php` 33 checks (counter, visits report, form credit via $_POST / Fluent / Ninja, settings, summary, erasure, retention, schema upgrade 1 to 2 on a throwaway prefix), `cookieless-client.js` 22 browser checks (CF7 and Ninja submissions, reloads, internal pages, consent on the page, each setting), `admin-privacy.js` extended for the new setting (2026-12-03). Each new test shown to fail against deliberately broken code. Other form plugins in this mode #54; legal basis #57. 0.11.1 (2026-12-04): All visits tile, demo data without consent, journey stats leave those conversions out (#59-#60): `seeder-test.php` 12, `admin-dashboard.js` 8 |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
 | A1 | AI assistant endpoint (MCP server, API keys) | Done (0.9.0), v1: API keys | Yes: official MCP SDK client 29 checks, PHP 10, settings UI 10 (2026-12-02). Not yet tried from Claude/ChatGPT apps against a public HTTPS site (#38) |
@@ -22,7 +22,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.11.0
+## Current version: 0.11.1
 
 ## Decisions log
 
@@ -359,6 +359,9 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 50 | Found while testing 0.11.0: the counter request sent while a page unloads arrived with the user agent "HeadlessChrome" and was dropped as a bot, so the browser test saw no counts. Puppeteer's `page.setUserAgent()` doesn't reach requests sent during unload (keepalive fetch, sendBeacon). Test-rig bug, not a product bug (real browsers send their normal UA) | Resolved: `tests/browser/lib.js` launches Chrome with `--user-agent`. Found by logging the raw requests on the server |
 | 51 | Found while testing 0.11.0: `cookieless-test.php` expected 8 visits where it had added 9 (test arithmetic) | Resolved in the test; code was right |
 | 58 | Found by the full suite (0.11.0 dev): the first build added `record_cookieless()` to the `Vantage_Sink` interface. `privacy-test.php`'s test sink then died with a fatal error (it was missed when updating the other test sinks), and so would any custom sink a site registered with the `vantage_sink` filter | Resolved before commit: separate optional interface `Vantage_Cookieless_Sink` (the DB sink implements both); forms check `instanceof`. Test: a sink implementing only `Vantage_Sink` loads and a no-consent form is skipped quietly (with the method back on `Vantage_Sink` the file dies) |
+| 59 | Found by the owner (2026-12-04): the new counts weren't visible. The visits card sat on the second dashboard tab, and the demo data had no conversions without consent, so the Conversions tile never showed its "without consent" line. I'd only tested that path with throwaway submissions | Resolved in 0.11.1: All visits tile on the main row (links to the card); the seeder makes ~4% cookieless converters and counts their visit as without consent; `seeder-test.php`, `admin-dashboard.js` |
+| 60 | Found while fixing #59: conversions credited without consent (one touch by design) were in touches per conversion, days to convert, top paths and top first touch. On the seed data the median days to convert fell from about 0.4 to 0, and one-touch paths moved up the top list. Affects real sites, not just demo data | Resolved in 0.11.1: the summary leaves them out of those stats (still in conversions and last touch), adds `journey_conversions`; tiles say "conversions with consent". Test: removing those conversions leaves the stats identical |
+| 61 | Same cause as #60, not fixed: the Sankey and the attribution models include conversions without consent as one-step journeys. Last touch is right for them; first touch, linear and position-based give the landing campaign full credit, though earlier visits may have happened | Open: decide whether to leave them out of the Sankey / models, or mark them (a "without consent" filter or node) |
 | 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | Known limit, in the user guide. Possible later: pass the vt_ctx values as iframe params |
 | 53 | Without consent, the visit count is sent on consent, page leave or after 30 s. A browser killed without a pagehide / visibilitychange event (some mobile cases) loses the count, and a visitor who consents after 30 s is counted "without consent" | Known limit, in the user guide |
 | 54 | **Testing gap:** form credit without consent is browser-tested for CF7 and Ninja Forms, and PHP-tested for Fluent's data string and Elementor's $_POST path. WPForms, Formidable and Gravity Forms read the same `$_POST` field as CF7 and Elementor but weren't submitted in this mode | Open: add a no-consent pass to `forms-conversions.js` |
@@ -576,6 +579,23 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
 - Found while building: #50 (test rig), #51 (test arithmetic), #58 (interface
   change would break custom sinks; caught by the full suite run).
 
+### Dashboard and demo data for visitors without consent (0.11.1): VERIFIED 2026-12-04
+- [x] Seeder on a throwaway prefix (12): ~4% cookieless converters with one
+      touch and a conversion on the landing page within 15 minutes; counts with
+      consent match consenting touches exactly; summary and visits report agree;
+      journey stats identical after removing the conversions without consent;
+      clear() empties the counts too; real tables untouched.
+- [x] Headless Chrome on the seed data (8): All visits tile on the default tab
+      matches the Traffic card total; By channel opens the card; Conversions tile
+      shows "79 without consent"; journey tiles labeled; 7 tiles in one row at
+      1440px (2 columns below 1100px, checked by screenshot); no console errors.
+- Proven: no cookieless converters: 2 failures; counted as consented: 1;
+  multi-touch cookieless: 1; conversion off the landing page: 1; tile never
+  shown: 3; link doesn't switch tab: 1; column count not set: 1; journey stats
+  include them: 2.
+- Not tested: the tile hidden when there are no counts (counting off or a
+  mid-range upgrade); it shares the card's condition, which is tested.
+
 ### Risk register Tier 1 (#1-#6): VERIFIED 2026-11-24 (0.8.0)
 Each fix was attacked, not just exercised. Server checks (PHP, 82), HTTP against
 the live endpoint (30), headless Chrome (17); dashboard (26) and filter (19)
@@ -612,8 +632,9 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   names (rename leftover, fixed in the dev DB).
 
 ## Known gaps / next work
-- **Visitors without consent** (0.11.0, 2026-12-03): counts and landing-page form
-  credit built. **Before shipping:** legal check of the form credit (#57), a real
+- **Visitors without consent** (0.11.0, 2026-12-03; dashboard tile and demo data
+  0.11.1): counts and landing-page form credit built. Open: how the Sankey and
+  attribution models treat one-touch conversions without consent (#61). **Before shipping:** legal check of the form credit (#57), a real
   banner (#46). Later: estimated totals (#55), other form plugins in this mode
   (#54), iframe forms (#52).
 - **Phase 6 is complete** (0.10.0, 2026-12-03) except the per-form choice (#45).

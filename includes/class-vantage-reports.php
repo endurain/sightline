@@ -1023,34 +1023,12 @@ class Vantage_Reports {
 			}
 		}
 
-		$converters = array();
-		$lens       = array();
-		$days       = array();
-		$paths      = array();
-		$firsts     = array();
-		$lasts      = array();
-		foreach ( $journeys as $j ) {
-			$converters[ $j['person']['key'] ] = true;
-			$l        = self::labels( $j['path'] );
-			$lens[]   = count( $j['path'] );
-			if ( $j['path'] ) {
-				$days[] = self::days_between( $j['path'][0]['touch_time'], $j['conversion']['conversion_time'] );
-			}
-			$key            = implode( ' → ', self::collapse( $l ) );
-			$paths[ $key ]  = ( isset( $paths[ $key ] ) ? $paths[ $key ] : 0 ) + 1;
-			$firsts[ $l[0] ] = ( isset( $firsts[ $l[0] ] ) ? $firsts[ $l[0] ] : 0 ) + 1;
-			$last            = end( $l );
-			$lasts[ $last ]  = ( isset( $lasts[ $last ] ) ? $lasts[ $last ] : 0 ) + 1;
-		}
-
-		arsort( $paths );
-		$top = array();
-		foreach ( array_slice( $paths, 0, 10, true ) as $path => $n ) {
-			$top[] = array( 'path' => $path, 'conversions' => $n );
-		}
-
-		// Conversions credited without consent (one touch, from the form's page).
+		// Conversions credited without consent: one touch, from the form's page.
+		// They count as conversions and as last touch, but their journey is cut
+		// to one touch by design, so the journey-shape stats (touches, days,
+		// paths, first touch) leave them out rather than pull toward 1 and 0.
 		$conv_visitors = array();
+		$flag          = array();
 		foreach ( $journeys as $j ) {
 			$conv_visitors[] = (int) $j['conversion']['visitor_id'];
 		}
@@ -1058,7 +1036,6 @@ class Vantage_Reports {
 		if ( $conv_visitors ) {
 			global $wpdb;
 			$v_t  = Vantage_Schema::table( 'visitors' );
-			$flag = array();
 			foreach ( self::chunks( array_unique( $conv_visitors ) ) as $in ) {
 				foreach ( $wpdb->get_col( "SELECT id FROM `$v_t` WHERE cookieless = 1 AND id IN ($in)" ) as $id ) { // phpcs:ignore WordPress.DB
 					$flag[ (int) $id ] = true;
@@ -1069,6 +1046,35 @@ class Vantage_Reports {
 			}
 		}
 
+		$converters = array();
+		$lens       = array();
+		$days       = array();
+		$paths      = array();
+		$firsts     = array();
+		$lasts      = array();
+		foreach ( $journeys as $j ) {
+			$converters[ $j['person']['key'] ] = true;
+			$l               = self::labels( $j['path'] );
+			$last            = end( $l );
+			$lasts[ $last ]  = ( isset( $lasts[ $last ] ) ? $lasts[ $last ] : 0 ) + 1;
+			if ( isset( $flag[ (int) $j['conversion']['visitor_id'] ] ) ) {
+				continue;
+			}
+			$lens[]   = count( $j['path'] );
+			if ( $j['path'] ) {
+				$days[] = self::days_between( $j['path'][0]['touch_time'], $j['conversion']['conversion_time'] );
+			}
+			$key            = implode( ' → ', self::collapse( $l ) );
+			$paths[ $key ]  = ( isset( $paths[ $key ] ) ? $paths[ $key ] : 0 ) + 1;
+			$firsts[ $l[0] ] = ( isset( $firsts[ $l[0] ] ) ? $firsts[ $l[0] ] : 0 ) + 1;
+		}
+
+		arsort( $paths );
+		$top = array();
+		foreach ( array_slice( $paths, 0, 10, true ) as $path => $n ) {
+			$top[] = array( 'path' => $path, 'conversions' => $n );
+		}
+
 		return array(
 			'meta'                   => self::meta( $a ),
 			'people'                 => $active,
@@ -1076,6 +1082,9 @@ class Vantage_Reports {
 			'conversions'            => count( $journeys ),
 			'converting_people'      => count( $converters ),
 			'conversions_without_consent' => $cookieless,
+			// Conversions behind avg_touches_to_convert, median_days_to_convert,
+			// top_paths and top_first_touch (all but those without consent).
+			'journey_conversions'    => count( $lens ),
 			// Of the people active in range, the share who converted in range.
 			'conversion_rate'        => $active ? round( count( array_intersect_key( $converters, $active_set ) ) / $active, 4 ) : 0,
 			'avg_touches_to_convert' => $lens ? round( array_sum( $lens ) / count( $lens ), 2 ) : null,
