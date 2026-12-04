@@ -25,6 +25,7 @@ class Vantage_Admin {
 		add_action( 'admin_post_vantage_seed', array( __CLASS__, 'handle_seed' ) );
 		add_action( 'admin_post_vantage_clear', array( __CLASS__, 'handle_clear' ) );
 		add_action( 'admin_post_vantage_save_iframe', array( __CLASS__, 'handle_save_iframe' ) );
+		add_action( 'admin_post_vantage_save_fields', array( __CLASS__, 'handle_save_fields' ) );
 		add_action( 'admin_post_vantage_create_key', array( __CLASS__, 'handle_create_key' ) );
 		add_action( 'admin_post_vantage_revoke_key', array( __CLASS__, 'handle_revoke_key' ) );
 		add_action( 'admin_post_vantage_save_privacy', array( __CLASS__, 'handle_save_privacy' ) );
@@ -177,20 +178,21 @@ class Vantage_Admin {
 
 			<h3>Setup checklist (required for the data to land)</h3>
 			<ol style="max-width:640px">
-				<li>Create the CRM fields from the User Guide: <code>vt_first_utm_source</code>,
-					<code>vt_first_utm_medium</code>, <code>vt_first_utm_campaign</code>,
-					<code>vt_last_utm_source</code>, <code>vt_last_utm_medium</code>,
-					<code>vt_last_utm_campaign</code>.</li>
-				<li>Add them to the embedded form as hidden fields.</li>
-				<li><strong>Pardot:</strong> set each hidden field to prefill from the URL
-					(the URL parameter must match the field name above). If this isn't set,
-					the values arrive in the iframe URL but are silently ignored.</li>
-				<li><strong>HubSpot share links:</strong> use the property internal names above;
-					HubSpot prefills hidden fields from matching URL parameters.</li>
+				<li>Use the field names your form already has: list them under
+					<strong>Form fields</strong> below. Without that, the iframe URL carries
+					<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>
+					(last touch) and Vantage's own first / last touch names.</li>
+				<li><strong>Pardot:</strong> the hidden fields must be set to prefill from the
+					URL. If this isn't set, the values arrive in the iframe URL but are
+					silently ignored.</li>
+				<li><strong>HubSpot share links:</strong> HubSpot prefills hidden fields from
+					URL parameters matching the property's internal name.</li>
 				<li>Add the form's domain to the allowlist, enable the toggle, then load a page
 					with <code>?utm_source=test</code> and confirm the iframe URL carries
-					<code>vt_first_utm_source=test</code> (browser devtools &rarr; Elements).</li>
+					<code>utm_source=test</code> (browser devtools &rarr; Elements).</li>
 			</ol>
+
+			<?php self::render_fields(); ?>
 
 			<?php self::render_ai_access(); ?>
 
@@ -569,6 +571,109 @@ class Vantage_Admin {
 				admin_url( 'admin.php' )
 			)
 		);
+		exit;
+	}
+
+	/** Settings section: which form fields / iframe parameters get which value. */
+	private static function render_fields() {
+		$saved    = isset( $_GET['fields_saved'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		$rejected = get_transient( 'vantage_fields_rejected_' . get_current_user_id() );
+		if ( $rejected ) {
+			delete_transient( 'vantage_fields_rejected_' . get_current_user_id() );
+		}
+		$custom   = Vantage_Fields::custom();
+		$builtin  = array();
+		foreach ( array( Vantage_Fields::standard_names(), Vantage_Fields::own_names() ) as $i => $set ) {
+			foreach ( $set as $name => $key ) {
+				$builtin[ $key ][] = array( $name, 0 === $i );
+			}
+		}
+		?>
+		<h2 id="vantage-fields">Form fields</h2>
+		<?php if ( $saved ) : ?>
+			<div class="notice notice-success inline"><p>Form field settings saved.</p></div>
+		<?php endif; ?>
+		<?php if ( $rejected ) : ?>
+			<div class="notice notice-warning inline"><p>Not saved:</p><ul style="list-style:disc;margin-left:20px">
+				<?php foreach ( (array) $rejected as $r ) : ?>
+					<li><?php echo esc_html( $r ); ?></li>
+				<?php endforeach; ?>
+			</ul></div>
+		<?php endif; ?>
+		<p style="max-width:720px">
+			Vantage fills hidden form fields (and iframe form URLs) that use the names below.
+			Add the names your forms and CRM already use; there's no need to rename anything.
+			Vantage only fills a field that is empty and only adds a URL parameter that isn't
+			there yet, so it never overwrites a value.
+		</p>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="vantage_save_fields">
+			<?php wp_nonce_field( 'vantage_save_fields' ); ?>
+			<p>
+				<label>
+					<input type="checkbox" name="fields_standard" value="1" <?php checked( Vantage_Fields::standard_on() ); ?>>
+					Fill the standard names: <code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>,
+					<code>utm_term</code>, <code>utm_content</code> with the <strong>last touch</strong>, and click ids
+					(<code>gclid</code>, <code>fbclid</code>, ...) with the latest one
+				</label>
+			</p>
+			<p class="description" style="max-width:720px">
+				Last touch is what these names mean in GA4, HubSpot and most UTM scripts, so an
+				existing <code>utm_source</code> field keeps its meaning. For the first touch, add
+				your own name below (for example <code>Original_Source</code>).
+			</p>
+			<table class="widefat striped" id="vantage-fields-table" style="max-width:900px;margin-top:12px">
+				<thead><tr><th>Value</th><th>Built-in names</th><th>Your field names (comma-separated)</th></tr></thead>
+				<tbody>
+				<?php foreach ( Vantage_Fields::values() as $key => $label ) : ?>
+					<tr>
+						<td><?php echo esc_html( $label ); ?></td>
+						<td>
+							<?php
+							$shown = array();
+							foreach ( isset( $builtin[ $key ] ) ? $builtin[ $key ] : array() as $b ) {
+								$shown[] = '<code' . ( $b[1] ? ' class="vt-standard-name"' : '' ) . '>' . esc_html( $b[0] ) . '</code>';
+							}
+							echo wp_kses( implode( ' ', $shown ), array( 'code' => array( 'class' => true ) ) );
+							?>
+						</td>
+						<td><input type="text" class="regular-text code" name="field_map[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( implode( ', ', isset( $custom[ $key ] ) ? (array) $custom[ $key ] : array() ) ); ?>"></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+			<p class="description" style="max-width:720px">
+				Names: letters, digits, <code>_</code> and <code>-</code>. A name can hold one value only.
+				Iframe forms get Vantage's first / last touch source, medium and campaign, the
+				standard <code>utm_source</code> / <code>utm_medium</code> / <code>utm_campaign</code>,
+				and every name you add here (iframe URLs have length limits, so add only names
+				the form reads).
+			</p>
+			<?php submit_button( 'Save form fields' ); ?>
+		</form>
+		<?php
+	}
+
+	public static function handle_save_fields() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.' );
+		}
+		check_admin_referer( 'vantage_save_fields' );
+		$raw = array();
+		if ( isset( $_POST['field_map'] ) && is_array( $_POST['field_map'] ) ) {
+			foreach ( wp_unslash( $_POST['field_map'] ) as $k => $v ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+				if ( is_string( $k ) && is_string( $v ) ) {
+					$raw[ sanitize_key( $k ) ] = sanitize_text_field( $v );
+				}
+			}
+		}
+		$clean = Vantage_Fields::sanitize_map( $raw );
+		update_option( Vantage_Fields::OPT_MAP, $clean['map'] );
+		update_option( Vantage_Fields::OPT_STANDARD, empty( $_POST['fields_standard'] ) ? 0 : 1 );
+		if ( $clean['rejected'] ) {
+			set_transient( 'vantage_fields_rejected_' . get_current_user_id(), $clean['rejected'], 300 );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings&fields_saved=1#vantage-fields' ) );
 		exit;
 	}
 

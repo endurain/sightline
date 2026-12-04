@@ -20,35 +20,46 @@ visitors take before they convert, without storing their email address.
   storing who they are.
 - You see the whole journey, including people who never converted.
 
-## CRM field setup (optional, one time)
+## CRM fields (optional): use the names you already have
 
-Vantage always records attribution on its own side. If you also want the data
-pushed into Pardot / HubSpot / your CRM, create these fields in your CRM once.
-Vantage auto-fills whichever exist and ignores the rest.
+Vantage always records attribution on its own side. If you also want it in Pardot,
+HubSpot or your CRM, Vantage fills hidden form fields and iframe form URLs with
+the names your forms already use. You don't rename anything. It fills a field
+only when it is empty and adds a URL parameter only when it isn't there yet, so it
+never overwrites a value.
 
-**Minimal (recommended):**
+A field or parameter gets a value when its name is one of these:
 
-| Field (CRM) | Holds |
-|-------------|-------|
-| `vt_first_utm_source` | First-touch source |
-| `vt_first_utm_medium` | First-touch medium |
-| `vt_first_utm_campaign` | First-touch campaign |
-| `vt_last_utm_source` | Last-touch source |
-| `vt_last_utm_medium` | Last-touch medium |
-| `vt_last_utm_campaign` | Last-touch campaign |
+1. **Your own names**, set in **Vantage > Settings > Form fields**. Pick a value
+   (for example "First touch source") and type the names your forms use for it
+   (for example `Original_Source`). Several names per value are fine,
+   comma-separated.
+2. **The standard names**, with no setup (you can switch them off there):
 
-**Fuller (optional):** add `vt_first_utm_term`, `vt_first_utm_content`,
-`vt_last_utm_term`, `vt_last_utm_content`, `vt_first_landing`, `vt_last_referrer`,
-`vt_touch_count`.
+   | Name | Holds |
+   |---|---|
+   | `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` | **Last touch** |
+   | `gclid`, `fbclid`, `msclkid` and other click ids | The latest one seen |
 
-- **Pardot:** create these as custom prospect fields, then map them to matching
-  fields on your Form or Form Handler.
-- **HubSpot:** create these as contact properties; Vantage fills the matching
-  hidden form fields.
+   Last touch is what these names mean in GA4, HubSpot and most UTM scripts, so a
+   `utm_source` field you already have keeps its meaning: it gets the campaign
+   that brought the person in when they converted, even if they browsed to
+   another page first (where a plain URL script would find nothing). For the
+   first touch as well, add your own name for it.
+3. **Vantage's own names**, if you'd rather create new fields:
 
-You never add hidden fields to your WordPress forms by hand. Vantage injects its
-own tracking field automatically. The CRM fields above are the only manual step, and
-only if you want CRM pass-through.
+   | Name | Holds |
+   |---|---|
+   | `vt_first_utm_source`, `vt_first_utm_medium`, `vt_first_utm_campaign` | First touch |
+   | `vt_last_utm_source`, `vt_last_utm_medium`, `vt_last_utm_campaign` | Last touch |
+   | `vt_first_utm_term`, `vt_first_utm_content`, `vt_last_utm_term`, `vt_last_utm_content`, `vt_first_landing`, `vt_last_referrer`, `vt_touch_count` | Fuller detail (optional) |
+
+Names are matched exactly (see the table under "Native WordPress forms" for where
+each form plugin keeps a field's name), so `utm_source` never fills a field called
+`original_utm_source`.
+
+You never add Vantage's tracking field to your WordPress forms by hand: it is
+injected automatically.
 
 **Supported form plugins** (conversions are recorded with no setup): Contact Form 7,
 WPForms, Formidable Forms, Fluent Forms and Ninja Forms. Gravity Forms and Elementor
@@ -64,14 +75,16 @@ page and turn on **Enable iframe form attribution**. Then:
   `pi.pardot.com`, `share.hsforms.com` and `share-eu1.hsforms.com`. Add your Pardot
   custom tracker domain (e.g. `go.yourcompany.com`). Subdomains match too. Only
   iframes on these domains are ever changed; YouTube, maps etc. are left alone.
-- Add the six **minimal** fields above to the embedded form as hidden fields, and
-  set them to **prefill from the URL / query string** (Pardot). Vantage puts the
-  values in the iframe's URL; the form has to be set to read them, or they're
-  silently ignored.
-- Only first and last touch source / medium / campaign are passed to iframes (URL
-  length limits). The fuller fields work on native WordPress forms only.
+- Vantage adds to the iframe's URL: `utm_source`, `utm_medium`, `utm_campaign`
+  (last touch), its own first and last touch source / medium / campaign, and every
+  name you added under **Form fields**. A parameter already in the URL is left as
+  it is. Iframe URLs have length limits, so add only the names the form reads.
+- The form has to be set to read them: in Pardot, the hidden fields must be set to
+  **prefill from the URL / query string**; HubSpot prefills hidden fields whose
+  internal name matches. Otherwise the values arrive in the URL and are silently
+  ignored.
 - Test: open a page with the form using `?utm_source=test`, inspect the iframe in
-  your browser's devtools, and confirm its URL contains `vt_first_utm_source=test`.
+  your browser's devtools, and confirm its URL contains `utm_source=test`.
 
 Visitors without JavaScript, or with an ad blocker that blocks Vantage, still see
 the form; it just loads without attribution.
@@ -79,20 +92,20 @@ the form; it just loads without attribution.
 ## Native WordPress forms (CRM pass-through)
 
 To pass attribution through a native form (e.g. a form posting to Pardot or
-HubSpot), add a hidden field for each CRM field and give it the CRM field name
-(`vt_first_utm_source`, `vt_last_utm_campaign`, ...) in the place your form plugin
-uses for it:
+HubSpot), the form needs a hidden field per value, named with one of the names
+above (your own, a standard one, or a `vt_` one). Where each form plugin keeps the
+name:
 
 | Form plugin | Where the name goes |
 |---|---|
-| Contact Form 7 | the field name: `[hidden vt_first_utm_source]` |
+| Contact Form 7 | the field name: `[hidden utm_source]` |
 | Fluent Forms | the hidden field's **Name Attribute** |
 | Formidable | the hidden field's **Field Key** |
 | Ninja Forms | the hidden field's **Field Key** |
 | Elementor Pro | the hidden field's **ID** (Advanced tab) |
 | Gravity Forms | the hidden field's **Custom CSS Class** (Appearance tab) |
 | WPForms (Pro) | the hidden field's **CSS Classes** (Advanced tab) |
-| Plain HTML | `name="vt_first_utm_source"` |
+| Plain HTML | `name="utm_source"` |
 
 Elementor Pro, Gravity Forms and WPForms Pro hidden fields are not yet tested on the
 real plugins (they are paid); the same mechanism is tested on matching markup.

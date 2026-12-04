@@ -3,7 +3,7 @@
  * Plugin Name:       Vantage
  * Plugin URI:        https://getcompario.com/vantage
  * Description:       Privacy-first multi-touch attribution. Captures UTM/ad-click touches, stores them first-party, and visualizes the path to conversion. Consent mode (with cookieless counting for visitors who decline), retention and erasure built in.
- * Version:           0.11.2
+ * Version:           0.12.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Zac Sanders
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'VANTAGE_VERSION', '0.11.2' );
+define( 'VANTAGE_VERSION', '0.12.0' );
 define( 'VANTAGE_DB_VERSION', '2' );
 define( 'VANTAGE_FILE', __FILE__ );
 define( 'VANTAGE_DIR', plugin_dir_path( __FILE__ ) );
@@ -40,6 +40,7 @@ require_once VANTAGE_DIR . 'includes/class-vantage-bots.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-rest.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-entries.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-forms.php';
+require_once VANTAGE_DIR . 'includes/class-vantage-fields.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-iframe.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-reports.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-rest-admin.php';

@@ -112,6 +112,8 @@ class Vantage_Iframe {
 		return array(
 			'enabled' => self::enabled(),
 			'domains' => self::domains(),
+			// URL parameters to add (Vantage_Fields: own, standard, customer's).
+			'params'  => Vantage_Fields::iframe_params(),
 		);
 	}
 

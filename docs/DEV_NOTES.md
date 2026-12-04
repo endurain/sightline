@@ -20,9 +20,13 @@ the sink. Keep it that way.
 ### Forms and iframe attribution (Phase 3)
 
 ```
-capture.js            vt_anon_id hidden field + fills existing vt_* CRM fields
-                      (matched by name, name[k], id/-k/_k, class, or wrapper class;
-                      values sanitized + capped in getAttribution)
+capture.js            vt_anon_id hidden field + fills existing CRM fields whose
+                      name is in VantageConfig.fields.names (Vantage_Fields: the
+                      customer's names, standard utm_* = last touch and click
+                      ids, vt_*). Matched by name, name[k], id / form-field-k /
+                      field_k, class, or wrapper class; vt_* names also by id
+                      ending -k / _k. Empty fields only. Values sanitized +
+                      capped in attributionValues()
                       (MutationObserver covers forms added later); fires
                       `vantage:ready`; exposes Vantage.getAttribution()/fillFields()
 class-vantage-forms submit hooks -> hash email -> sink. CF7 (wpcf7_mail_sent
@@ -33,7 +37,8 @@ class-vantage-forms submit hooks -> hash email -> sink. CF7 (wpcf7_mail_sent
 Iframe attribution (toggle: vantage_iframe_enabled, allowlist: vantage_iframe_domains)
 class-vantage-iframe  output buffer: allowlisted <iframe src> -> data-vt-src +
                         data-vt-pending, + <noscript> copy, + inline 2.5s fail-safe
-iframe-attribution.js   appends vt_first/last_utm_source|medium|campaign, sets src;
+iframe-attribution.js   appends VantageConfig.iframe.params (Vantage_Fields::
+                        iframe_params()) not already in the URL, sets src;
                         rewrites late-added iframes; HubSpot onFormReady -> fillFields
 ```
 
@@ -198,6 +203,7 @@ includes/
   class-vantage-entries.php         /hit endpoint: cookieless visit counts
   class-vantage-bots.php            bot / preview / prefetch detection
   class-vantage-forms.php           form hooks + identity resolution
+  class-vantage-fields.php          which field / iframe parameter names get which value
   class-vantage-iframe.php          iframe deferral (output buffer) + settings helpers
   class-vantage-reports.php         report computations (Phase 4)
   class-vantage-rest-admin.php      admin-only /reports/* endpoints

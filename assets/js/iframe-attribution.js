@@ -20,14 +20,19 @@
 (function (window, document) {
 	'use strict';
 
-	// First + last touch only: Pardot and others have URL length limits.
-	var URL_KEYS = [
-		'vt_first_utm_source', 'vt_first_utm_medium', 'vt_first_utm_campaign',
-		'vt_last_utm_source', 'vt_last_utm_medium', 'vt_last_utm_campaign'
-	];
-
 	var root = window.VantageConfig || {};
 	var cfg = root.iframe || {};
+
+	// Parameters to add, from the host (Vantage's own first/last touch names,
+	// the standard utm_* names, the customer's names). A short list on
+	// purpose: Pardot and others have URL length limits.
+	var URL_KEYS = [];
+	(cfg.params instanceof Array ? cfg.params : [
+		'vt_first_utm_source', 'vt_first_utm_medium', 'vt_first_utm_campaign',
+		'vt_last_utm_source', 'vt_last_utm_medium', 'vt_last_utm_campaign'
+	]).forEach(function (k) {
+		if (typeof k === 'string' && k) { URL_KEYS.push(k); }
+	});
 	var domains = [];
 	(cfg.domains || []).forEach(function (d) {
 		if (typeof d === 'string' && d) { domains.push(d.toLowerCase()); }
@@ -53,6 +58,7 @@
 	}
 
 	function withParams(url, attr) {
+		// Never overwrite: a parameter already in the URL is left as it is.
 		URL_KEYS.forEach(function (k) {
 			if (attr[k] && !url.searchParams.has(k)) { url.searchParams.set(k, attr[k]); }
 		});

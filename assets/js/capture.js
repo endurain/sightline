@@ -338,48 +338,91 @@
 		return v.length > max ? v.slice(0, max) : v;
 	}
 
+	/** The values Vantage can fill, by value key (see the host's field config). */
+	function attributionValues(list) {
+		var v = {};
+		if (!list.length) { return v; }
+		var first = list[0], last = list[list.length - 1];
+		var set = function (k, val, max) {
+			if (!val) { return; }
+			val = cleanValue(val, max || 255);
+			if (val) { v[k] = val; }
+		};
+		UTM_PARTS.forEach(function (p) {
+			set('first_utm_' + p, first['utm_' + p]);
+			set('last_utm_' + p, last['utm_' + p]);
+		});
+		set('first_landing', first.landing_url, 2000);
+		set('last_referrer', last.referrer, 2000);
+		v.touch_count = String(list.length);
+		// Click ids: the latest one seen of each kind (what ad platforms'
+		// offline conversion imports want), not only the last touch's.
+		cfg.clickIdKeys.forEach(function (k) {
+			for (var i = list.length - 1; i >= 0; i--) {
+				if (list[i].click_ids && list[i].click_ids[k]) { set('click_' + k, list[i].click_ids[k]); return; }
+			}
+		});
+		return v;
+	}
+
+	/**
+	 * Field name -> value, for every name the host configured (cfg.fields.names:
+	 * the customer's own names, standard utm_* / click id names, vt_* names).
+	 * Without a host config: Vantage's own vt_* names.
+	 */
 	function getAttribution() {
 		// Without consent: only this page's campaign, if it's an entry page.
 		var list = active ? getTouches() : (passiveOn() ? [here.touch] : []);
 		var out = {};
 		if (!list.length) { return out; }
-		var first = list[0], last = list[list.length - 1];
-		var set = function (k, v, max) {
-			if (!v) { return; }
-			v = cleanValue(v, max || 255);
-			if (v) { out[k] = v; }
-		};
-		UTM_PARTS.forEach(function (p) {
-			set('vt_first_utm_' + p, first['utm_' + p]);
-			set('vt_last_utm_' + p, last['utm_' + p]);
-		});
-		set('vt_first_landing', first.landing_url, 2000);
-		set('vt_last_referrer', last.referrer, 2000);
-		out.vt_touch_count = String(list.length);
+		var v = attributionValues(list);
+		var names = fieldNames();
+		for (var n in names) {
+			if (has(names, n) && has(v, names[n])) { out[n] = v[names[n]]; }
+		}
 		return out;
+	}
+
+	function fieldNames() {
+		var f = cfg.fields && cfg.fields.names;
+		if (f && typeof f === 'object' && !(f instanceof Array)) { return f; }
+		var own = { vt_first_landing: 'first_landing', vt_last_referrer: 'last_referrer', vt_touch_count: 'touch_count' };
+		UTM_PARTS.forEach(function (p) {
+			own['vt_first_utm_' + p] = 'first_utm_' + p;
+			own['vt_last_utm_' + p] = 'last_utm_' + p;
+		});
+		return own;
 	}
 
 	var FILLABLE = 'input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=file]), textarea';
 
 	/**
-	 * The fields in `scope` that stand for CRM key `k`. Form builders rename
-	 * their inputs, so a field "called" vt_first_utm_source can look like:
+	 * The fields in `scope` that stand for name `k`. Form builders rename
+	 * their inputs, so a field "called" utm_source can look like:
 	 *   name="k"                      plain HTML, CF7, Fluent
 	 *   name="anything[k]"            Elementor (form_fields[k]), array-style names
-	 *   id="k", id ends "-k" / "_k"   Elementor (form-field-k), Formidable (field_k)
+	 *   id="k", "form-field-k", "field_k"   Elementor, Formidable
 	 *   class="k" on the input        e.g. Ninja "element" class
 	 *   class="k" on a wrapper with exactly one fillable input
 	 *                                 Gravity / WPForms / Formidable "CSS class" setting
-	 * Keys all start with "vt_", so the suffix match can't confuse two keys.
+	 * Vantage's own vt_* names also match any id ending "-k" / "_k" (they
+	 * can't be confused with each other). Other names match exactly, so
+	 * utm_source never fills a customer's "original_utm_source".
 	 */
 	function fieldsFor(scope, k) {
-		var found = [], seen = [], i, el, inner;
+		var found = [], seen = [], i, el, inner, els;
 		var add = function (e) {
 			if (seen.indexOf(e) === -1 && e.matches && e.matches(FILLABLE)) { seen.push(e); found.push(e); }
 		};
-		var els = scope.querySelectorAll(
-			'[name="' + k + '"], [name$="[' + k + ']"], [id="' + k + '"], [id$="-' + k + '"], [id$="_' + k + '"], .' + k
-		);
+		// Names reach here from the host config; anything that isn't a plain
+		// name could break the selector, so it's skipped.
+		if (!/^[A-Za-z_][A-Za-z0-9_\-]*$/.test(k)) { return found; }
+		var ids = k.indexOf('vt_') === 0
+			? '[id="' + k + '"], [id$="-' + k + '"], [id$="_' + k + '"]'
+			: '[id="' + k + '"], [id="form-field-' + k + '"], [id="field_' + k + '"]';
+		try {
+			els = scope.querySelectorAll('[name="' + k + '"], [name$="[' + k + ']"], ' + ids + ', .' + k);
+		} catch (e) { return found; }
 		for (i = 0; i < els.length; i++) {
 			el = els[i];
 			if (el.matches && el.matches(FILLABLE)) {

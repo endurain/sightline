@@ -14,6 +14,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 4 | Reporting backend (incl. traffic/drop-off) | Done | Yes — 51/51 fixture assertions; all 423 seed conversions match raw SQL; REST auth/validation checked (2026-11-20) |
 | 5 | Admin dashboard (Sankey + traffic view) | Done | Yes: 23/23 headless-Chrome checks (tiles/Sankey/traffic match the API under every filter, fold keeps column totals, XSS probe inert) + 19/19 filter-API checks vs raw SQL (2026-11-24) |
 | 6 | Privacy, settings, retention, deletion | Done (0.10.0), except a per-form tracking choice (#45) | Yes: `data-rights-test.php` 41 checks (retention, erasure/export, pepper states, uninstall), `consent-client.js` 26 browser checks against the WP Consent API 2.1.0 with a simulated banner, `admin-privacy.js` 12 (2026-12-03). Each new test shown to fail against deliberately broken code. Real banners (Complianz, CookieYes) not yet tried (#46) |
+| F2 | Form fields use the customer's own names: mapping in Settings > Form fields, standard utm_* (last touch) and click ids by default, vt_* kept; iframe URLs get the same (0.12.0) | Done | Yes: `fields-test.php` 22, `fields-client.js` 23 browser checks (2026-12-04). Each shown to fail against broken code. Real form plugins submitting plain names: same matching as the tested vt_* names, not resubmitted per plugin; Ninja Field Keys with custom names untested |
 | C1 | Visitors without consent: cookieless visit counts, landing-page form credit (0.11.0) | Done, except estimated totals (#55) | Yes: `cookieless-test.php` 33 checks (counter, visits report, form credit via $_POST / Fluent / Ninja, settings, summary, erasure, retention, schema upgrade 1 to 2 on a throwaway prefix), `cookieless-client.js` 22 browser checks (CF7 and Ninja submissions, reloads, internal pages, consent on the page, each setting), `admin-privacy.js` extended for the new setting (2026-12-03). Each new test shown to fail against deliberately broken code. Other form plugins in this mode #54; legal basis #57. 0.11.1 (2026-12-04): All visits tile, demo data without consent, journey stats leave those conversions out (#59-#60): `seeder-test.php` 12, `admin-dashboard.js` 8 |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
@@ -22,7 +23,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.11.2
+## Current version: 0.12.0
 
 ## Decisions log
 
@@ -256,6 +257,20 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
   (so no conversion either). Withdrawal deletes the browser copy; server data is
   left to retention and erasure requests. (0.11.0 relaxes "no request, no form
   field": see the next entry.)
+- **Field names adapt to the customer (0.12.0).** Owner's rule: never ask a
+  customer to rename a field, and never overwrite. Vantage used to fill only its
+  own `vt_*` names, so a Pardot form or CRM with `utm_source` or
+  `Original_Source` fields got nothing. Now a name gets a value if it is the
+  customer's (mapped per value in settings, wins over built-ins), a standard one,
+  or a `vt_*` one. Standard `utm_*` carry the **last touch**: that is what they
+  mean in GA4, HubSpot and URL-reading scripts, so an existing field keeps its
+  meaning (first touch would silently shift credit in the customer's CRM
+  reports, e.g. Google Ads leads re-labelled LinkedIn). Click ids by their own
+  names carry the latest one seen (offline conversion imports). Non-`vt_` names
+  match exactly (name, name[k], id, form-field-k, field_k, class), never by
+  suffix, so `utm_source` can't fill `original_utm_source`. Iframe URLs get the
+  own first/last names, standard source/medium/campaign and customer names only
+  (length limits). Names typed with spaces are refused, not split (#63).
 - **Visitors without consent (0.11.0).** The owner's ask: keep attributing people
   who decline or ignore the banner. Tracking them with an id or browser storage
   is ruled out (ePrivacy needs consent for any device storage, and it would break
@@ -363,6 +378,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 60 | Found while fixing #59: conversions credited without consent (one touch by design) were in touches per conversion, days to convert, top paths and top first touch. On the seed data the median days to convert fell from about 0.4 to 0, and one-touch paths moved up the top list. Affects real sites, not just demo data | Resolved in 0.11.1: the summary leaves them out of those stats (still in conversions and last touch), adds `journey_conversions`; tiles say "conversions with consent". Test: removing those conversions leaves the stats identical |
 | 61 | Same cause as #60, not fixed: the Sankey and the attribution models include conversions without consent as one-step journeys. Last touch is right for them; first touch, linear and position-based give the landing campaign full credit, though earlier visits may have happened | Open: decide whether to leave them out of the Sankey / models, or mark them (a "without consent" filter or node) |
 | 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | **Wrong as written** (owner challenged it, 2026-12-04): URL params need no id or storage, and in the default script order iframe forms already got the landing campaign in 0.11.0. Never tested then. The real gap is #62. Guide corrected in 0.11.2 |
+| 63 | Found by `fields-test.php` while building 0.12.0: the settings parser split names on spaces too, so "Lead Source" would have been saved as two names, `Lead` and `Source`, filling any field with those names | Resolved before commit: split on commas and new lines only; a name with a space is refused with a reason. Test added |
 | 62 | Found while fixing #52: on sites with the WP Consent API (Complianz, CookieYes...), capture.js decides at DOMContentLoaded, after iframe-attribution.js has started waiting; it fired `vantage:waiting`, so iframe forms loaded without the campaign | Resolved in 0.11.2: in "full" mode on an entry page it fires `vantage:ready` (the API gives only this page's touch). Browser test with the API and an opt-in banner fails on the old code |
 | 53 | Without consent, the visit count is sent on consent, page leave or after 30 s. A browser killed without a pagehide / visibilitychange event (some mobile cases) loses the count, and a visitor who consents after 30 s is counted "without consent" | Known limit, in the user guide |
 | 54 | **Testing gap:** form credit without consent is browser-tested for CF7 and Ninja Forms, and PHP-tested for Fluent's data string and Elementor's $_POST path. WPForms, Formidable and Gravity Forms read the same `$_POST` field as CF7 and Elementor but weren't submitted in this mode | Open: add a no-consent pass to `forms-conversions.js` |
@@ -579,6 +595,29 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
   visitor id: 1; retention skips counts: 1; Ninja bridge without vt_ctx: 1).
 - Found while building: #50 (test rig), #51 (test arithmetic), #58 (interface
   change would break custom sinks; caught by the full suite run).
+
+### Form fields with the customer's names (0.12.0): VERIFIED 2026-12-04
+- [x] Server (22): default names (utm_* last touch, click ids, vt_*); saving
+      keeps valid names in order and refuses bad characters, names with spaces
+      (#63), vt_* names, duplicates across values (any case) and more than 10 per
+      value, each with a reason; unknown values ignored; customer names win over
+      standard ones; tampered option values ignored; standard names off keeps
+      vt_* and customer names; iframe parameter list; browser config matches.
+- [x] Headless Chrome (23): settings save, refuse with reasons and show saved
+      names; LinkedIn then Google journey: utm_source = Google (last),
+      Original_Source = LinkedIn (first), gclid = the earlier click (latest seen),
+      Elementor-style `form_fields[utm_campaign]`, wrapper class; a pre-filled
+      field kept; `original_utm_source` and `x_utm_source` untouched; vt_* still
+      filled; Pardot iframe URL has utm_* and customer names, `existing=1` kept
+      even when a customer name maps to it, no gclid unless named; standard off;
+      without consent the landing campaign fills utm_source, nothing stored.
+- Proven: suffix matching for every name: 1 failure; filling over values: 1;
+  click id from the last touch only: 1; iframe overwrites params: 1; iframe
+  ignores the configured list: 2; standard names carry first touch: 1; built-in
+  names beat the customer's: 1.
+- Not tested: each real form plugin submitting a plain-named field (the
+  matching rules are the same ones forms-crm.js proves per plugin for vt_*
+  names); Ninja Field Keys with customer names; HubSpot's script-built embed.
 
 ### Dashboard and demo data for visitors without consent (0.11.1): VERIFIED 2026-12-04
 - [x] Seeder on a throwaway prefix (12): ~4% cookieless converters with one

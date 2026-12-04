@@ -82,6 +82,8 @@ class Vantage_Capture {
 					'hitEndpoint'          => esc_url_raw( rest_url( 'vantage/v1/hit' ) ),
 					'debug'                => (bool) ( defined( 'WP_DEBUG' ) && WP_DEBUG ),
 					'iframe'               => Vantage_Iframe::client_config(),
+					// Form field / URL parameter names to fill, and with what.
+					'fields'               => Vantage_Fields::client_config(),
 					/**
 					 * Filter extra referrer hosts that are steps inside a visit
 					 * (checkout, booking, sign-in), added to capture.js's

@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#62), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#63), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
@@ -19,7 +19,7 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 
 ## Status (2026-12-03)
 
-- Version **0.11.2** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
+- Version **0.12.0** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
 - Built: Phases 0-5 (capture, ingestion, forms, iframe attribution, reports API,
   admin dashboard) + risk-register Tier 1 hardening + conversions from
   Formidable / Fluent / Ninja / Elementor Pro (0.8.1) + CRM fields filled in
@@ -31,7 +31,8 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   uninstall (0.10.0) + visitors without consent: cookieless visit counts and
   landing-page form credit (0.11.0); All visits tile, demo data without consent,
   journey stats without them (0.11.1); iframe forms get the landing campaign
-  without consent, also with the WP Consent API (0.11.2).
+  without consent, also with the WP Consent API (0.11.2) + form fields use the
+  customer's own names, standard utm_* (last touch) by default (0.12.0).
 - Next: see "Known gaps / next work" in BUILD_LOG (test hardening #39-#41,
   pre-ship blockers #8 #15 #34 #57, real consent banners #46).
 - **Log every bug when found** (BUILD_LOG issues table), including ones fixed on
@@ -58,6 +59,9 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   "pseudonymous", never "anonymous".
 - **AI endpoint (`Vantage_MCP`) is read-only and aggregate-only.** New tools wrap
   reports; never add raw rows, URLs with queries, ids or anything per-person.
+- **Never overwrite, never ask customers to rename.** Fill only empty fields and
+  add only URL parameters that aren't there; adapt to the customer's field names
+  (`Vantage_Fields`), never the other way round.
 - Reports never return `hashed_email`. Visitor labels (campaigns etc.) are
   untrusted: build DOM with `textContent`, `esc_*` in PHP.
 - Channel colors are assigned once per channel and persisted; never color by rank.
