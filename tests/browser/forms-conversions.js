@@ -41,7 +41,10 @@ const FORMS = {
         }
         await page.click(f.submit);
         await sleep(invalid ? 5000 : 4000);
-        runs.push({ name, invalid, anon, campaign, type: f.type });
+        // What the page says after submitting (a thank-you, a validation or
+        // spam message), shown when a check fails.
+        const after = await page.evaluate(() => (document.querySelector('.entry-content, main') || document.body).innerText.replace(/\s+/g, ' ').trim().slice(0, 240)).catch(() => '');
+        runs.push({ name, invalid, anon, campaign, type: f.type, after });
         await ctx.close();
       }
     }
@@ -56,7 +59,7 @@ const FORMS = {
       check(r.name + ' rejected submission records nothing', got && got.conversions.length === 0, JSON.stringify(got && got.conversions));
     } else {
       const ok = got && got.conversions.length === 1 && got.conversions[0] === r.type && got.email_hash && got.campaigns.includes(r.campaign);
-      check(r.name + ' one conversion, email hash, right visitor', !!ok, JSON.stringify(got));
+      check(r.name + ' one conversion, email hash, right visitor', !!ok, JSON.stringify(got) + (ok ? '' : ' page after submit: ' + r.after));
     }
   }
   done();
