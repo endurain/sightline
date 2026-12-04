@@ -68,7 +68,7 @@ jobs:
 
       - name: Keep the zip (dry run)
         if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: vantage-${{ steps.version.outputs.version }}-dry-run
           path: vantage-*.zip*
