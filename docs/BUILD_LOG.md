@@ -727,6 +727,35 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   untested (#15).
 - **Open limits:** report performance on large sites (#10); CF7 6.2+ needs
   PHP 8.3 (#6).
+- **Open decision, near term (owner, logged 2026-12-04): beyond WordPress, stay
+  "runs on your own site" or add a hosted Vantage?** Not decided; decide before
+  building past #64.
+  - Market (W3Techs via Search Engine Journal, Nov 2026): WordPress ~58% of
+    known-CMS sites and slipping; then Shopify ~7.9%, Wix ~6.2%, Squarespace,
+    then Joomla, Drupal, Webflow in low single digits; Craft and Statamic a
+    fraction of a percent each.
+  - Hosted builders (Shopify, Wix, Squarespace, Webflow, HubSpot CMS) allow
+    scripts but no server code: capture.js runs, but endpoints, storage, form
+    hooks and the dashboard need a hosted Vantage (Phase 7). Self-hosted CMSs
+    (Drupal, Craft, Statamic, Joomla) can take a native plugin and keep data in
+    the customer's database.
+  - Fit for B2B lead gen (Pardot / HubSpot): Webflow and HubSpot CMS are likely
+    the largest non-WordPress pools (hosted only). Drupal: enterprise,
+    higher-ed, long sales cycles. Craft: small, agency-built marketing sites,
+    paid plugin store; best second native plugin. Shopify: purchases, not
+    leads (a different product). Joomla: skip.
+  - Option A, own-site only: WordPress, then Craft (then maybe Drupal).
+    Extract a CMS-neutral PHP core (classification, privacy rules, hashing,
+    models, reports) with thin per-CMS adapters (endpoints, storage, form
+    hooks, settings, dashboard). Roughly 1-2 weeks per CMS after the core,
+    plus a full test suite each. Keeps "your data stays in your database".
+  - Option B, add hosted ingestion: one build covers every platform incl.
+    Webflow and HubSpot CMS, but data leaves the customer's database (or that
+    stays a WordPress-only promise); much bigger build (accounts, hosting,
+    security, billing).
+  - Either way: design #64's config and API-key conversion endpoints as a
+    CMS-neutral API (they are most of a hosted ingestion API), and keep new
+    logic out of WordPress-specific code where easy.
 - **Planned: headless WordPress support (#64).** Config endpoint, allowed
   frontend domains setting, API-key conversion endpoint, setup guide (proxy
   recommended), cross-domain tests.
