@@ -30,11 +30,19 @@ wp theme install twentytwentyfive --activate
 # Form plugins, pinned to the versions the suite was verified with.
 wp plugin install contact-form-7 --version=6.1.4 --activate
 wp plugin install wpforms-lite --version=2.0.5.1 --activate
-wp plugin install formidable --version=7.1.1 --activate
+# Formidable is installed and activated in two steps, and checked, because a
+# failure during its activation can exit without an error.
+wp plugin install formidable --version=7.1.1
+wp plugin activate formidable
 wp plugin install fluentform --version=6.2.17 --activate
 wp plugin install ninja-forms --version=3.16.2 --activate
 # Installed, not active: consent-client.js switches it on and off.
 wp plugin install wp-consent-api --version=2.1.0
 
 wp plugin activate vantage
+# The suite expects iframe attribution on (Settings > Iframe forms).
+wp option update vantage_iframe_enabled 1
 wp plugin list --fields=name,status,version
+for p in contact-form-7 wpforms-lite formidable fluentform ninja-forms vantage; do
+  wp plugin is-active "$p" || { echo "Plugin $p is not active" >&2; exit 1; }
+done

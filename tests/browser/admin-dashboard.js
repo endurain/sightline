@@ -25,7 +25,12 @@ const num = s => parseInt(String(s).replace(/[^0-9]/g, ''), 10);
     await page.setCookie({ name: auth.name, value: auth.value, domain: host, path: '/' });
 
     await page.goto(SITE + '/wp-admin/admin.php?page=vantage#tab=paths', { waitUntil: 'load' });
-    await page.waitForSelector('.vt-tile', { timeout: 20000 });
+    await page.waitForSelector('.vt-tile', { timeout: 20000 }).catch(async e => {
+      // Say why, not just "timeout": where the page ended up and what it says.
+      const text = await page.evaluate(() => document.body ? document.body.innerText.slice(0, 600) : '').catch(() => '');
+      console.log('No dashboard tiles. URL: ' + page.url() + '\nTitle: ' + (await page.title()) + '\nErrors: ' + JSON.stringify(errors) + '\nPage text: ' + text);
+      throw e;
+    });
     await sleep(500);
 
     const tile = await page.$eval('#vt-tile-visits', el => ({

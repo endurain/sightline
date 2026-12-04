@@ -59,7 +59,8 @@ if ( function_exists( 'wpforms' ) ) {
 	if ( $existing && preg_match( '/\[wpforms id="(\d+)"/', $existing->post_content, $m ) && wpforms()->form->get( (int) $m[1] ) ) {
 		$wid = (int) $m[1];
 	}
-	foreach ( $wid ? array() : (array) wpforms()->form->get( '' ) as $f ) {
+	// get( '' ) returns false when the site has no forms yet.
+	foreach ( $wid ? array() : (array) ( wpforms()->form->get( '' ) ?: array() ) as $f ) {
 		if ( 'Vantage WPForms Test' === $f->post_title ) {
 			$wid = (int) $f->ID;
 		}
