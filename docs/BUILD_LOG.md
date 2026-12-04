@@ -680,6 +680,40 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
   names (rename leftover, fixed in the dev DB).
 
 ## Known gaps / next work
+
+### Open owner decisions (index, logged 2026-12-04)
+Parked on purpose, to come back to. Each has a recommendation; nothing is built
+until the owner decides. Details are in the entries further down.
+
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | How the Sankey and attribution models treat one-touch conversions without consent (#61) | Leave them out of both, show the count beside them |
+| D2 | Beyond WordPress: own-site plugins (Craft, Drupal) or a hosted Vantage (Webflow, HubSpot CMS)? | See the entry below; design #64 as a CMS-neutral API either way |
+| D3 | The brief's bootstrap endpoint (`/hello`) | Don't build it |
+| D4 | Plugin repo workflow: one pull request per item into `phase-5` with branch protection, or keep committing to `phase-5` | One pull request per item (matches the site repo); until decided, commits go to `phase-5` |
+| D5 | When to start the agent-run support goal (entry below) | First step: plugin tests on a WordPress in GitHub CI (#39) |
+| D6 | Site (endurain/throughline): hide from search engines (noindex) until the placeholders are filled? | Yes, if the site URL will be shared before then |
+| D7 | Site: point getcomperio.com at it, and stay on GitHub Pages or move to Cloudflare Pages? | Cloudflare Pages once agents propose changes (a preview link per pull request) |
+| D8 | Site content: founder name and story, pronunciation, CTA destinations, Vantage availability wording, real Labs posts | Owner supplies; listed in the site's `CLAUDE.md` |
+
+Owner to-do (not a decision): apply the corrections to the messaging doc
+(iframe forms get the campaign, the caching wording, pass-through verified,
+the no-renaming line).
+
+- **Planned goal (owner, 2026-12-04, not now): an agent runs support.** Mail to
+  the support address gets a reply (owner on CC), the issue is logged, and a fix
+  is proposed as a pull request the owner merges. Design points:
+  - The agent that reads email can reply (limited templates) and open issues,
+    nothing else. Email is untrusted input. A separate agent does the fix from
+    the issue only, and the owner merges.
+  - Customer details never go in this public repo: tickets in a private store,
+    only a cleaned-up bug report here.
+  - Escalated to the owner with a holding reply: pricing, refunds, legal or
+    GDPR questions, security reports, angry mail.
+  - Needs the plugin tests running on a WordPress in GitHub CI (#39; today
+    they run only on the dev machine's site).
+  - Phase in: owner approves drafts, then automatic how-to replies, then
+    automatic fix pull requests.
 - **Visitors without consent** (0.11.0, 2026-12-03; dashboard tile and demo data
   0.11.1): counts and landing-page form credit built. Open: how the Sankey and
   attribution models treat one-touch conversions without consent (#61).
