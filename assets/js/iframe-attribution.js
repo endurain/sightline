@@ -3,7 +3,8 @@
  *
  * Framework-agnostic (no CMS references). Reads window.VantageConfig.iframe
  * = { enabled, domains[] } and the visitor's attribution from window.Vantage
- * (capture.js), then:
+ * (capture.js): their journey with consent; without consent ("full" mode),
+ * the campaign of the page they landed on, read from its URL. Then:
  *
  *   - Server-deferred iframes (data-vt-src + data-vt-pending): append first/last
  *     touch params and set src. One load, attribution in the URL.
@@ -152,12 +153,12 @@
 	if (window.Vantage && window.Vantage.getAttribution) {
 		once();
 	} else if (window.vantageWaiting) {
-		// capture.js isn't capturing (no consent yet, opted out): load forms now.
+		// capture.js has nothing to give (no consent and no form credit, opted out): load forms now.
 		started = true;
 		releaseAll();
 	} else {
 		document.addEventListener('vantage:ready', once);
-		// capture.js isn't capturing (no consent yet, opted out): load forms now.
+		// capture.js has nothing to give (no consent and no form credit, opted out): load forms now.
 		document.addEventListener('vantage:waiting', function () {
 			if (!started) { started = true; releaseAll(); }
 		});

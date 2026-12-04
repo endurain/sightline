@@ -21,7 +21,9 @@
  *   - without consent (consent.without): counts the visit with one hit that
  *     carries no id ('count', 'full'), and on the page the visitor landed on
  *     puts that page's campaign in a hidden vt_ctx form field and the CRM
- *     fields, so a form sent from it is credited ('full'). Nothing is stored.
+ *     fields, so a form sent from it is credited ('full'); iframe forms
+ *     (iframe-attribution.js) get the same campaign in their URL. Nothing
+ *     is stored.
  *   - preserves first touch (list is append-only) and dedupes refreshes
  *   - adds a hidden vt_anon_id field to every form (including forms added later)
  *   - fills any existing vt_first_* / vt_last_* CRM fields with attribution
@@ -707,10 +709,13 @@
 			withdraw();
 			passive();
 		} else {
-			// Not capturing: let add-ons (iframe attribution) stop waiting.
-			fire('vantage:waiting');
 			armHit();
 			passive();
+			// Add-ons (iframe attribution): with form credit on, this page's
+			// campaign is available through the API (nothing stored, read from
+			// the URL), so iframe forms get it in their URL like any form gets
+			// vt_ctx. Otherwise let them stop waiting and load bare.
+			fire(passiveOn() ? 'vantage:ready' : 'vantage:waiting');
 			if (cfg.debug && window.console) { window.console.debug('[Vantage] waiting for consent'); }
 		}
 	}

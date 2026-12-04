@@ -279,7 +279,10 @@ What the trade-offs mean:
 - The visit count is of entries, not people: one person visiting twice counts
   twice. Like any analytics counter, it can be inflated by someone scripting fake
   visits.
-- Iframe forms (Pardot, HubSpot embeds) get no campaign without consent.
+- Iframe forms (Pardot, HubSpot embeds) get the campaign of the page the visitor
+  landed on in their URL, like other forms, and only there. The submission goes
+  to your CRM with that campaign; Vantage itself doesn't see iframe submissions,
+  so they aren't in its conversion counts.
 - To count the visit with the right consent answer, Vantage sends it when the
   visitor agrees, leaves the page, or after 30 seconds. A visit from a browser
   that is closed abruptly (some phones) can be missed.

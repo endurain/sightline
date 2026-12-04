@@ -22,7 +22,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.11.1
+## Current version: 0.11.2
 
 ## Decisions log
 
@@ -362,7 +362,8 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 59 | Found by the owner (2026-12-04): the new counts weren't visible. The visits card sat on the second dashboard tab, and the demo data had no conversions without consent, so the Conversions tile never showed its "without consent" line. I'd only tested that path with throwaway submissions | Resolved in 0.11.1: All visits tile on the main row (links to the card); the seeder makes ~4% cookieless converters and counts their visit as without consent; `seeder-test.php`, `admin-dashboard.js` |
 | 60 | Found while fixing #59: conversions credited without consent (one touch by design) were in touches per conversion, days to convert, top paths and top first touch. On the seed data the median days to convert fell from about 0.4 to 0, and one-touch paths moved up the top list. Affects real sites, not just demo data | Resolved in 0.11.1: the summary leaves them out of those stats (still in conversions and last touch), adds `journey_conversions`; tiles say "conversions with consent". Test: removing those conversions leaves the stats identical |
 | 61 | Same cause as #60, not fixed: the Sankey and the attribution models include conversions without consent as one-step journeys. Last touch is right for them; first touch, linear and position-based give the landing campaign full credit, though earlier visits may have happened | Open: decide whether to leave them out of the Sankey / models, or mark them (a "without consent" filter or node) |
-| 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | Known limit, in the user guide. Possible later: pass the vt_ctx values as iframe params |
+| 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | **Wrong as written** (owner challenged it, 2026-12-04): URL params need no id or storage, and in the default script order iframe forms already got the landing campaign in 0.11.0. Never tested then. The real gap is #62. Guide corrected in 0.11.2 |
+| 62 | Found while fixing #52: on sites with the WP Consent API (Complianz, CookieYes...), capture.js decides at DOMContentLoaded, after iframe-attribution.js has started waiting; it fired `vantage:waiting`, so iframe forms loaded without the campaign | Resolved in 0.11.2: in "full" mode on an entry page it fires `vantage:ready` (the API gives only this page's touch). Browser test with the API and an opt-in banner fails on the old code |
 | 53 | Without consent, the visit count is sent on consent, page leave or after 30 s. A browser killed without a pagehide / visibilitychange event (some mobile cases) loses the count, and a visitor who consents after 30 s is counted "without consent" | Known limit, in the user guide |
 | 54 | **Testing gap:** form credit without consent is browser-tested for CF7 and Ninja Forms, and PHP-tested for Fluent's data string and Elementor's $_POST path. WPForms, Formidable and Gravity Forms read the same `$_POST` field as CF7 and Elementor but weren't submitted in this mode | Open: add a no-consent pass to `forms-conversions.js` |
 | 55 | Estimated totals (layer 3 of the no-consent plan: scale the consented channel mix by the cookieless counts) not built | Open, after a few weeks of real counts |
@@ -585,6 +586,13 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
       consent match consenting touches exactly; summary and visits report agree;
       journey stats identical after removing the conversions without consent;
       clear() empties the counts too; real tables untouched.
+- [x] 0.11.2 iframe forms without consent (cookieless-client.js, +9): Pardot
+      iframe released at once with the landing campaign, existing params kept;
+      YouTube and a look-alike domain untouched; an iframe added later gets it;
+      nothing stored; internal page and "count only" load it bare; with the WP
+      Consent API and an opt-in banner it still gets the campaign. Proven: the
+      0.11.1 code fails the Consent API check (#62); the other iframe checks pass
+      on 0.11.1 too, which is how #52 turned out to be wrong.
 - [x] Headless Chrome on the seed data (8): All visits tile on the default tab
       matches the Traffic card total; By channel opens the card; Conversions tile
       shows "79 without consent"; journey tiles labeled; 7 tiles in one row at
@@ -634,7 +642,8 @@ suites re-run green. Test rows tagged `vt_selftest`, removed after.
 ## Known gaps / next work
 - **Visitors without consent** (0.11.0, 2026-12-03; dashboard tile and demo data
   0.11.1): counts and landing-page form credit built. Open: how the Sankey and
-  attribution models treat one-touch conversions without consent (#61). **Before shipping:** legal check of the form credit (#57), a real
+  attribution models treat one-touch conversions without consent (#61).
+  Iframe forms get the landing campaign too (0.11.2, #52 corrected, #62). **Before shipping:** legal check of the form credit (#57), a real
   banner (#46). Later: estimated totals (#55), other form plugins in this mode
   (#54), iframe forms (#52).
 - **Phase 6 is complete** (0.10.0, 2026-12-03) except the per-form choice (#45).

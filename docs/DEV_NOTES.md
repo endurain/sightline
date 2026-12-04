@@ -126,7 +126,8 @@ hashed email is written to that visitor row, merging their history. Phase 3.
   WordPress drop capture.js silently): config `consent.api` tells capture.js the
   API is active, and it decides at DOMContentLoaded if `wp_has_consent` isn't
   defined yet (the API's script prints after capture.js). While waiting it fires `vantage:waiting` and sets
-  `window.vantageWaiting`, and iframe-attribution.js releases held iframes at once.
+  `window.vantageWaiting`, and iframe-attribution.js releases held iframes at once
+  (bare, unless the no-consent form credit applies; see below).
 - **Without consent** (0.11.0, option `vantage_without_consent` = full / count /
   none, in `consent.without`). capture.js computes `here` once at start (this
   page's touch and whether it's an entry: campaign, external or no referrer, and
@@ -135,7 +136,11 @@ hashed email is written to that visitor row, merging their history. Phase 3.
   else on consent, pagehide / hidden, or a 30 s timer (`armHit()`). Form credit
   (`passive()`, full only, entry pages only): hidden `vt_ctx` (JSON touch) on
   every form incl. later ones, CRM fields from that one touch, `window.Vantage`
-  API exposed (Ninja's bridge reads it). `begin()` removes `vt_ctx`.
+  API exposed (Ninja's bridge and iframe-attribution.js read it); in full mode
+  on an entry page `evaluate()` fires `vantage:ready` instead of
+  `vantage:waiting`, so iframe forms get `getAttribution()` (this page's touch)
+  in their URL even when the iframe script was already waiting (WP Consent API
+  sites, #62). `begin()` removes `vt_ctx`.
   Server: `Vantage_Forms::handle()` uses `context_touch()` only when there is no
   valid `vt_anon_id`; a sink implementing `Vantage_Cookieless_Sink` makes the
   visitor (`record_cookieless()`); other sinks don't get these conversions. The

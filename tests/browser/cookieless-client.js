@@ -7,7 +7,12 @@
 //         - internal pages get no vt_ctx and send no count; reloads aren't counted
 //         - consent given on the page: counted as "with consent" at once, and
 //           the visitor id replaces vt_ctx
-//   count - visit counted, no vt_ctx, no CRM values
+//         - iframe forms (Pardot, on the iframe allowlist) load at once with
+//           the landing campaign in their URL, also when added later; other
+//           iframes untouched; internal pages load them bare; also with the
+//           WP Consent API, where capture.js decides after the iframe script
+//           has started waiting (turns the API plugin on for that step)
+//   count - visit counted, no vt_ctx, no CRM values, iframe forms bare
 //   none  - nothing at all
 // Requests a page sends while unloading are invisible to Puppeteer, so the
 // request body is checked by firing pagehide on the live page (the same
@@ -20,6 +25,16 @@ const state = (...a) => php('wp-state', a).trim();
 const PAGE = SITE + '/vantage-form-test/';
 const OTHER = SITE + '/vantage-wpforms-test/?vt_selftest=1';
 const db = src => JSON.parse(php('cookieless-for', [src]));
+const IFRAME = SITE + '/vantage-iframe-test/';
+const API = 'wp-consent-api/wp-consent-api.php';
+const frames = page => page.evaluate(() => {
+  const p = document.getElementById('sl-pardot');
+  return {
+    pardot: { src: p.getAttribute('src') || '', pending: p.hasAttribute('data-vt-pending') },
+    yt: document.getElementById('sl-yt').getAttribute('src'),
+    evil: document.getElementById('sl-evil').getAttribute('src'),
+  };
+});
 const leave = page => page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
 
 function hits(page) {
@@ -43,7 +58,7 @@ const snapshot = page => page.evaluate(() => {
 const clean = s => s.storage.length === 0 && !s.cookie && !s.anonInput;
 
 (async () => {
-  const saved = { mode: state('get', 'vantage_consent_mode'), without: state('get', 'vantage_without_consent') };
+  const saved = { mode: state('get', 'vantage_consent_mode'), without: state('get', 'vantage_without_consent'), api: state('plugin-active', API) };
   const run = Date.now().toString(36);
   const browser = await launch();
   try {
@@ -109,6 +124,48 @@ const clean = s => s.storage.length === 0 && !s.cookie && !s.anonInput;
       check('ninja: submission credited on a cookieless visitor', v.length === 1 && v[0].cookieless && v[0].conversions.join() === 'ninjaforms', JSON.stringify(v));
     }
 
+    /* ---- iframe forms (Pardot): the landing campaign in their URL ---- */
+    {
+      const srcI = 'vt_clb_iframe_' + run;
+      const { ctx, page } = await newVisitor(browser);
+      await page.goto(IFRAME + '?utm_source=' + srcI + '&utm_medium=cpc&utm_campaign=vt_if&vt_selftest=1', { waitUntil: 'domcontentloaded' });
+      await sleep(400); // well under iframe-attribution's 1.5 s fallback
+      const f = await frames(page);
+      const q = f.pardot.pending ? null : new URL(f.pardot.src).searchParams;
+      check('iframe: Pardot form released at once with the landing campaign', !!q && q.get('vt_first_utm_source') === srcI && q.get('vt_last_utm_source') === srcI && q.get('vt_first_utm_campaign') === 'vt_if' && q.get('existing') === '1', JSON.stringify(f.pardot));
+      check('iframe: other sites\' iframes untouched', !f.yt.includes('vt_') && !f.evil.includes('vt_'), JSON.stringify(f));
+      await page.evaluate(() => { const i = document.createElement('iframe'); i.id = 'vt-late'; i.src = 'https://go.pardot.com/l/1/late'; document.body.appendChild(i); });
+      await sleep(300);
+      const late = await page.$eval('#vt-late', e => e.getAttribute('src'));
+      check('iframe: a form added later gets it too', late.includes('vt_first_utm_source=' + srcI), late);
+      const s = await snapshot(page);
+      check('iframe: still nothing stored', clean(s), JSON.stringify(s));
+      await page.goto(IFRAME + '?vt_selftest=1', { waitUntil: 'domcontentloaded', referer: PAGE });
+      await sleep(400);
+      const g = await frames(page);
+      check('iframe, internal page: released at once, no campaign', !g.pardot.pending && g.pardot.src.includes('go.pardot.com') && !g.pardot.src.includes('vt_'), JSON.stringify(g.pardot));
+      await ctx.close();
+    }
+
+    /* ---- iframe forms with the WP Consent API (Complianz, CookieYes...):
+       capture.js decides after the page is parsed, when the iframe script
+       is already waiting for its event ---- */
+    {
+      const on = state('plugin-on', API);
+      check('WP Consent API plugin activated for the iframe check', on === 'ok', on);
+      const srcA = 'vt_clb_ifapi_' + run;
+      const { ctx, page } = await newVisitor(browser);
+      await page.evaluateOnNewDocument(() => { window.wp_consent_type = 'optin'; }); // opt-in banner, no choice yet
+      await page.goto(IFRAME + '?utm_source=' + srcA + '&vt_selftest=1', { waitUntil: 'domcontentloaded' });
+      await sleep(400);
+      const f = await frames(page);
+      const s = await snapshot(page);
+      check('iframe, WP Consent API banner: Pardot form gets the landing campaign', !f.pardot.pending && f.pardot.src.includes('vt_first_utm_source=' + srcA), JSON.stringify(f.pardot));
+      check('iframe, WP Consent API banner: nothing stored', clean(s), JSON.stringify(s));
+      await ctx.close();
+      if (saved.api !== '1') { state('plugin-off', API); }
+    }
+
     /* ---- reload isn't a new visit ---- */
     {
       const src2 = 'vt_clb_reload_' + run;
@@ -161,6 +218,14 @@ const clean = s => s.storage.length === 0 && !s.cookie && !s.anonInput;
       const got = db(src4).visits;
       check('count only: visit counted (real navigation away)', got.without === 1 && got.with === 0, JSON.stringify(got));
     }
+    {
+      const { ctx, page } = await newVisitor(browser);
+      await page.goto(IFRAME + '?utm_source=vt_clb_ifcount_' + run + '&vt_selftest=1', { waitUntil: 'domcontentloaded' });
+      await sleep(400);
+      const f = await frames(page);
+      check('count only: iframe form released at once, no campaign', !f.pardot.pending && f.pardot.src.includes('go.pardot.com') && !f.pardot.src.includes('vt_'), JSON.stringify(f.pardot));
+      await ctx.close();
+    }
 
     /* ---- nothing ---- */
     state('set', 'vantage_without_consent', 'none');
@@ -181,6 +246,7 @@ const clean = s => s.storage.length === 0 && !s.cookie && !s.anonInput;
     }
   } finally {
     await browser.close();
+    if (saved.api !== '1') { state('plugin-off', API); }
     for (const [k, v] of [['vantage_consent_mode', saved.mode], ['vantage_without_consent', saved.without]]) {
       if (v === 'null') { state('delete', k); } else { state('set', k, JSON.parse(v)); }
     }
