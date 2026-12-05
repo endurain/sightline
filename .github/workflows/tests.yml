@@ -11,12 +11,14 @@ on:
   push:
     branches: [phase-5, main]
   workflow_dispatch:
+  workflow_call: # the release workflow runs the suite before building a zip
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # The workflow name keeps a direct run and the release workflow's call apart.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
