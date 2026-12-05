@@ -577,3 +577,12 @@ body.toplevel_page_vantage .vt-dash-wrap { margin-top: 0; }
 @media (forced-colors: active) {
 	.vt-seg-part, .vt-stack > div, .vt-bar-fill, .vt-swatch { forced-color-adjust: none; }
 }
+
+/* Top converting pages */
+.vt-pages .vt-rank { width: 2em; color: var(--vt-ink-3); }
+.vt-pages th:nth-child(2), .vt-pages td.vt-page,
+.vt-pages th:last-child, .vt-pages td:last-child { text-align: left; padding-left: 20px; }
+.vt-pages .vt-page { max-width: 34ch; overflow-wrap: anywhere; }
+.vt-pages .vt-page-title { display: block; font-weight: 600; }
+.vt-pages .vt-page a, .vt-pages .vt-page span:not(.vt-page-title) { font-size: 0.9em; }
+#vt-pages-card > .vt-link { margin-top: 10px; }

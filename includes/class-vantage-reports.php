@@ -30,6 +30,8 @@ class Vantage_Reports {
 	const CONVERTED    = 'Converted';
 	const NOT_CONVERTED = 'No conversion';
 	const MAX_RANGE_DAYS = 731;
+	const NO_PAGE      = '(page not recorded)';
+	const MAX_PAGES    = 100;
 
 	/**
 	 * Click id => [source, medium] for a click id that arrives without UTMs
@@ -996,6 +998,124 @@ class Vantage_Reports {
 			'totals'  => $totals,
 			'rows'    => $out,
 		);
+	}
+
+	/**
+	 * Pages ranked by the conversions that happened on them: the page a form
+	 * was sent from. Query strings are ignored and "/contact" and "/contact/"
+	 * are one page. Conversions without consent are included (their page is
+	 * real; only their journey is cut short).
+	 *
+	 * Per page: conversions, share of all conversions in range, the people
+	 * behind them, how many different forms, and the most common last-touch
+	 * channel. Top MAX_PAGES pages; meta.pages_total says how many there were.
+	 *
+	 * @param array $args Raw args (start, end, group_by, campaign, channel).
+	 * @return array
+	 */
+	public static function pages( array $args = array() ) {
+		$a        = self::parse_args( $args );
+		$journeys = self::journeys( self::load_people( $a ), $a );
+		$own_host = self::bare_host( wp_parse_url( home_url(), PHP_URL_HOST ) );
+
+		$agg = array();
+		foreach ( $journeys as $j ) {
+			$c   = $j['conversion'];
+			$key = self::page_key( $c['page_url'], $own_host );
+			if ( ! isset( $agg[ $key ] ) ) {
+				$agg[ $key ] = array( 'conversions' => 0, 'people' => array(), 'forms' => array(), 'last' => array() );
+			}
+			$l    = self::labels( $j['path'] );
+			$last = end( $l );
+			$agg[ $key ]['conversions']++;
+			$agg[ $key ]['people'][ $j['person']['key'] ]                     = true;
+			$agg[ $key ]['forms'][ $c['form_type'] . '|' . $c['form_id'] ]     = true;
+			$agg[ $key ]['last'][ $last ] = ( isset( $agg[ $key ]['last'][ $last ] ) ? $agg[ $key ]['last'][ $last ] : 0 ) + 1;
+		}
+
+		uksort(
+			$agg,
+			function ( $x, $y ) use ( $agg ) {
+				return ( $agg[ $y ]['conversions'] <=> $agg[ $x ]['conversions'] ) ?: strcmp( $x, $y );
+			}
+		);
+
+		$total = count( $journeys );
+		$rows  = array();
+		$rank  = 0;
+		foreach ( array_slice( $agg, 0, self::MAX_PAGES, true ) as $key => $r ) {
+			$key    = (string) $key;
+			$local  = '/' === substr( $key, 0, 1 );
+			$last   = $r['last'];
+			uksort(
+				$last,
+				function ( $x, $y ) use ( $last ) {
+					return ( $last[ $y ] <=> $last[ $x ] ) ?: strcmp( $x, $y );
+				}
+			);
+			$top    = array_key_first( $last );
+			$rows[] = array(
+				'rank'              => ++$rank,
+				'page'              => $key,
+				'title'             => $local ? self::page_title( $key ) : null,
+				'url'               => $local ? home_url( $key ) : null,
+				'conversions'       => $r['conversions'],
+				'share'             => $total ? round( $r['conversions'] / $total, 4 ) : 0,
+				'people'            => count( $r['people'] ),
+				'forms'             => count( $r['forms'] ),
+				'top_last_touch'    => array( 'channel' => $top, 'conversions' => $last[ $top ] ),
+			);
+		}
+
+		return array(
+			'meta'        => self::meta( $a ) + array( 'pages_total' => count( $agg ), 'max_pages' => self::MAX_PAGES ),
+			'conversions' => $total,
+			'note'        => 'The page each form was sent from. Query strings are ignored. Top channel = the most common last touch before converting on that page.',
+			'rows'        => $rows,
+		);
+	}
+
+	/**
+	 * A conversion's page as a ranking key: the URL path without query or
+	 * trailing slash ("/" for the home page). A page on another host (a form
+	 * embedded elsewhere) keeps its host: "partner.com/signup".
+	 *
+	 * @param string|null $url      Stored page_url.
+	 * @param string      $own_host This site's host, without www.
+	 * @return string
+	 */
+	public static function page_key( $url, $own_host ) {
+		if ( null === $url || '' === $url ) {
+			return self::NO_PAGE;
+		}
+		$parts = wp_parse_url( (string) $url );
+		if ( false === $parts ) {
+			return self::NO_PAGE;
+		}
+		$path = isset( $parts['path'] ) ? untrailingslashit( $parts['path'] ) : '';
+		$path = '' === $path ? '/' : $path;
+		if ( '/' !== substr( $path, 0, 1 ) ) {
+			$path = '/' . $path;
+		}
+		$host = isset( $parts['host'] ) ? self::bare_host( $parts['host'] ) : '';
+		return ( '' === $host || $host === $own_host ) ? $path : $host . $path;
+	}
+
+	private static function bare_host( $host ) {
+		return preg_replace( '/^www\./', '', strtolower( (string) $host ) );
+	}
+
+	/** Title of the post at a site path, or null. */
+	private static function page_title( $path ) {
+		$id = '/' === $path ? (int) get_option( 'page_on_front' ) : url_to_postid( home_url( user_trailingslashit( $path ) ) );
+		if ( ! $id && '/' === $path ) {
+			return 'Home';
+		}
+		if ( ! $id ) {
+			return null;
+		}
+		$title = get_the_title( $id );
+		return '' === $title ? null : html_entity_decode( $title, ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**

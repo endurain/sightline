@@ -28,7 +28,7 @@ async function connect(key) {
 
     const tools = (await client.listTools()).tools;
     const names = tools.map(t => t.name).sort();
-    check('tools/list: 9 tools', names.join(',') === 'describe_data,get_attribution,get_dropoff,get_paths,get_summary,get_traffic,get_visits,list_conversions,list_filters', names.join(','));
+    check('tools/list: 10 tools', names.join(',') === 'describe_data,get_attribution,get_dropoff,get_paths,get_summary,get_top_pages,get_traffic,get_visits,list_conversions,list_filters', names.join(','));
     check('tools/list: all read-only', tools.every(t => t.annotations && t.annotations.readOnlyHint === true));
 
     /* Calls match the reports */
@@ -47,6 +47,15 @@ async function connect(key) {
     const rows = conv.structuredContent.rows;
     check('list_conversions: capped at 50 per page', rows.length === 50, String(rows.length));
     check('list_conversions: no visitor id, page as path', rows.every(r => !('visitor_id' in r) && !('page_url' in r) && (r.page_path === null || r.page_path.startsWith('/'))));
+
+    const tp = await client.callTool({ name: 'get_top_pages', arguments: {} });
+    const tpRows = (tp.structuredContent && tp.structuredContent.rows) || [];
+    const tpSum = tpRows.reduce((n, r) => n + r.conversions, 0);
+    check('get_top_pages: ranked, paths without queries', !tp.isError && tpRows.length > 0 &&
+      tpRows.every((r, i) => r.rank === i + 1 && !r.page.includes('?') && (i === 0 || tpRows[i - 1].conversions >= r.conversions)),
+      tpRows.slice(0, 3).map(r => r.page + ' ' + r.conversions).join(', '));
+    check('get_top_pages: conversions add up to the summary', tp.structuredContent.meta.pages_total > tpRows.length || tpSum === direct.conversions,
+      tpSum + ' vs ' + direct.conversions);
 
     for (const name of ['get_paths', 'get_traffic', 'get_dropoff', 'describe_data']) {
       const r = await client.callTool({ name, arguments: {} });
