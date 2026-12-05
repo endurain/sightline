@@ -74,7 +74,12 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 - Prefixes: tables `vt_`, classes `Vantage_`, options/hooks `vantage_`.
 - Bump `VANTAGE_VERSION` per phase/fix batch; `VANTAGE_DB_VERSION` only on schema change.
 - Owner style for docs/copy: plain, technical, **no em dashes**.
-- Commit to a branch, not `main`; the owner decides merges.
+- **One pull request per item** (owner decision D4, 2026-12-04): branch off
+  `phase-5` (e.g. `ci-tests`), do the work with its tests, run the full suite,
+  push, open a pull request into `phase-5` with `gh`, wait for any checks, then
+  report the link with what was tested and what wasn't. The owner merges;
+  never merge your own pull request or push to `phase-5` / `main` directly.
+  Both branches are protected (pull requests only, no force-push).
 
 ## Testing: how and the gotchas
 
