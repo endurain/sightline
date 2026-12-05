@@ -253,6 +253,12 @@ class Vantage_MCP {
 				'props'       => $common,
 				'run'         => array( 'Vantage_Reports', 'visits' ),
 			),
+			'get_top_pages'  => array(
+				'title'       => 'Top converting pages',
+				'description' => 'Pages ranked by the conversions sent from them (the page the form was on, path only): conversions, share, people, forms and the most common last-touch channel. Top 100.',
+				'props'       => $common,
+				'run'         => array( 'Vantage_Reports', 'pages' ),
+			),
 			'get_dropoff'    => array(
 				'title'       => 'Drop-off',
 				'description' => 'People who have not converted: still active vs gone quiet (no touch for quiet_days), by touch count and by last channel.',

@@ -357,6 +357,8 @@
 		ui.attrSub = h('p', { class: 'vt-card-sub' });
 		ui.paths = h('div');
 		ui.pathsSub = h('p', { class: 'vt-card-sub' });
+		ui.pages = h('div');
+		ui.pagesSub = h('p', { class: 'vt-card-sub' });
 
 		ui.panelPaths = h('div', { class: 'vt-panel', role: 'tabpanel', id: 'vt-panel-paths', 'aria-labelledby': 'vt-tab-paths' }, [
 			h('div', { class: 'vt-grid' }, [
@@ -376,6 +378,10 @@
 				h('section', { class: 'vt-card is-right' }, [
 					h('div', { class: 'vt-card-head' }, [h('div', null, [h('h3', { text: 'Top converting paths' }), ui.pathsSub])]),
 					ui.paths
+				]),
+				h('section', { class: 'vt-card is-wide', id: 'vt-pages-card' }, [
+					h('div', { class: 'vt-card-head' }, [h('div', null, [h('h3', { text: 'Top converting pages' }), ui.pagesSub])]),
+					ui.pages
 				])
 			])
 		]);
@@ -522,10 +528,12 @@
 			api('traffic'),
 			api('dropoff'),
 			api('filters'),
-			api('visits')
+			api('visits'),
+			api('pages')
 		]).then(function (r) {
 			if (my !== seq) { return; }
-			data = { summary: r[0], sankey: r[1], attribution: r[2], traffic: r[3], dropoff: r[4], filters: r[5], visits: r[6] };
+			data = { summary: r[0], sankey: r[1], attribution: r[2], traffic: r[3], dropoff: r[4], filters: r[5], visits: r[6], pages: r[7] };
+			pagesAll = false;
 			root.classList.remove('is-loading');
 			render();
 			var d = dates();
@@ -565,6 +573,7 @@
 		renderSankey();
 		renderAttribution();
 		renderPaths();
+		renderPages();
 		renderVisits();
 		renderTraffic();
 		renderDrop();
@@ -894,6 +903,55 @@
 				]);
 			}))
 		]));
+	}
+
+	/* ------------------------------------------------------------ top pages */
+
+	var PAGES_SHOWN = 10;
+	var pagesAll = false;
+
+	function renderPages() {
+		var p = data.pages || { rows: [], conversions: 0, meta: { pages_total: 0 } };
+		ui.pagesSub.textContent = 'The page each form was sent from, ranked by conversions. Share of ' + plural(p.conversions, 'conversion', 'conversions') +
+			'. Top channel is the most common last touch before converting there. Query strings are ignored.';
+		clear(ui.pages);
+		if (!p.rows.length) {
+			ui.pages.appendChild(h('p', { class: 'vt-note', text: 'No conversions in this range.' }));
+			return;
+		}
+		var rows = pagesAll ? p.rows : p.rows.slice(0, PAGES_SHOWN);
+		var max = p.rows[0].conversions;
+		ui.pages.appendChild(h('table', { class: 'vt-table vt-pages' }, [
+			h('thead', null, [h('tr', null, [
+				h('th', { class: 'vt-rank', text: '#' }),
+				h('th', { text: 'Page' }),
+				h('th', { style: 'text-align:left', text: 'Conversions' }),
+				h('th', { text: 'People', title: 'Different people who converted on this page (devices of one person count once)' }),
+				h('th', { text: 'Forms', title: 'Different forms sent from this page' }),
+				h('th', { text: 'Top channel', title: 'Most common last touch before converting on this page' })
+			])]),
+			h('tbody', null, rows.map(function (r) {
+				var name = r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.page }) : h('span', { text: r.page });
+				var top = r.top_last_touch || {};
+				return h('tr', null, [
+					h('td', { class: 'vt-rank vt-num', text: String(r.rank) }),
+					h('td', { class: 'vt-page' }, [r.title ? h('span', { class: 'vt-page-title', text: r.title }) : null, name]),
+					h('td', { class: 'vt-barcell' }, [meter(r.conversions, max, fmtInt(r.conversions) + '  ' + fmtPct(r.share, 0), COLORS.navy,
+						[[fmtInt(r.conversions), 'conversions'], ['', r.page + ' · ' + fmtPct(r.share) + ' of all']])]),
+					h('td', { text: fmtInt(r.people) }),
+					h('td', { text: fmtInt(r.forms) }),
+					h('td', null, top.channel ? [swatch(top.channel), top.channel + ' (' + fmtInt(top.conversions) + ')'] : [])
+				]);
+			}))
+		]));
+		var total = p.meta.pages_total;
+		if (p.rows.length > PAGES_SHOWN) {
+			ui.pages.appendChild(h('button', { type: 'button', class: 'vt-link', text: pagesAll ? 'Show top ' + PAGES_SHOWN : 'Show all ' + p.rows.length + ' pages',
+				onclick: function () { pagesAll = !pagesAll; renderPages(); } }));
+		}
+		if (total > p.rows.length) {
+			ui.pages.appendChild(h('p', { class: 'vt-note', text: 'Showing the top ' + p.rows.length + ' of ' + fmtInt(total) + ' pages.' }));
+		}
 	}
 
 	function meter(value, max, label, color, tipLines) {

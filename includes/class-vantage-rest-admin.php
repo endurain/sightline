@@ -9,6 +9,7 @@
  *   GET /wp-json/vantage/v1/reports/traffic
  *   GET /wp-json/vantage/v1/reports/dropoff       (quiet_days)
  *   GET /wp-json/vantage/v1/reports/filters       (campaign/channel options in range)
+ *   GET /wp-json/vantage/v1/reports/pages         (pages ranked by conversions on them)
  *
  * Common args: start, end (YYYY-MM-DD, site timezone; default last 90 days),
  * group_by (source|campaign), campaign (exact utm_campaign filter),
@@ -25,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Vantage_REST_Admin {
 
-	const REPORTS = array( 'summary', 'conversions', 'attribution', 'sankey', 'traffic', 'dropoff', 'filters', 'visits' );
+	const REPORTS = array( 'summary', 'conversions', 'attribution', 'sankey', 'traffic', 'dropoff', 'filters', 'visits', 'pages' );
 
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register' ) );
