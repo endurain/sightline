@@ -132,6 +132,12 @@ Open **Vantage > Dashboard** in wp-admin.
   as a table. **+ Non-converters** adds the visitors who didn't convert. Below it:
   how much credit each channel gets under four attribution models, and the most
   common exact paths.
+- **Top converting pages:** the pages your forms are sent from, ranked by
+  conversions, with each page's share, the people and forms behind it, and the
+  channel most often seen last before someone converted there. Query strings are
+  ignored, so `/contact?ref=x` counts as `/contact`. A form embedded on another
+  site shows that site's name; a conversion whose page wasn't recorded is listed
+  as "(page not recorded)". The top 10 show first; **Show all** lists up to 100.
 - **Traffic & drop-off:** every visitor, not just converters. Where traffic
   enters, how visitors split into converted / still active / went quiet by number
   of touches, and the last channel people saw before they went quiet.
@@ -203,7 +209,8 @@ combine both, for example into cost per lead.
          --header "Authorization: Bearer vtk_..."
 
 3. Ask away. The assistant can read summaries, credit per channel, conversion paths,
-   traffic and drop-off, for any date range, campaign or channel.
+   traffic and drop-off, and the top converting pages, for any date range, campaign
+   or channel.
 
 What it can't see: emails, names, form contents, or anything else that identifies a
 person; it gets the same aggregated numbers as the dashboard. It can't change

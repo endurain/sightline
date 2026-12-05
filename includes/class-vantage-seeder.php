@@ -141,7 +141,7 @@ class Vantage_Seeder {
 				continue;
 			}
 
-			$landing = home_url( '/contact/' );
+			$landing = home_url( self::form_page() );
 			foreach ( $touch_times as $idx => $tt ) {
 				$touch = self::make_touch( $channels, $idx );
 				if ( $cookieless ) {
@@ -244,6 +244,31 @@ class Vantage_Seeder {
 	 * @param int   $idx      Touch index within the journey.
 	 * @return array
 	 */
+	/**
+	 * The page a consenting visitor's form is sent from: weighted, so the top
+	 * converting pages report has a ranking to show.
+	 *
+	 * @return string Site path.
+	 */
+	private static function form_page() {
+		$pages = array(
+			'/contact/'                 => 40,
+			'/demo/'                    => 20,
+			'/pricing/'                 => 15,
+			'/free-trial/'              => 12,
+			'/blog/attribution-guide/'  => 8,
+			'/webinar/'                 => 5,
+		);
+		$roll = wp_rand( 1, 100 );
+		foreach ( $pages as $path => $weight ) {
+			$roll -= $weight;
+			if ( $roll <= 0 ) {
+				return $path;
+			}
+		}
+		return '/contact/';
+	}
+
 	private static function make_touch( $channels, $idx ) {
 		$roll = wp_rand( 1, 100 );
 
