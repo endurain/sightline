@@ -161,6 +161,13 @@ handles, and what it can't:
   `google / cpc`; Microsoft Ads (`msclkid`) as `bing / cpc`. Facebook adds
   `fbclid` to organic and paid clicks alike, so those show as `facebook / social`:
   tag your Meta ads with UTMs to see them as paid.
+- **AI chats** (ChatGPT, Perplexity, Claude, Gemini, Copilot, DeepSeek and
+  others) show as medium `ai`, for example `chatgpt / ai`, whether the click
+  arrives with ChatGPT's `utm_source=chatgpt.com` or just a referrer. Clicks from
+  the AI desktop and phone apps often arrive with no referrer and count as
+  (direct); Bing's built-in chat can't be told apart from Bing search. If you tag
+  a link yourself with a `utm_medium` (an AI ad, say), your medium is kept. AI
+  bots that only read your pages never run Vantage's script and aren't counted.
 - **(direct) traffic** includes visits whose source the browser hid: links from
   some apps and email clients, and visits from an HTTPS page to an HTTP site.
   Tag the links you control (emails, social posts) with UTMs.

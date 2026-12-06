@@ -41,6 +41,7 @@ can be run directly, e.g. `node tests/browser/forms-conversions.js ninja`.
 |---|---|
 | `php/bots-test.php` | 27 real and in-app browsers pass the bot filter; known crawlers, AI fetchers, tools and HTTP libraries don't; the maintained list is in use; speed |
 | `php/ingest-test.php` | /collect 64 KB body cap; form submissions need a UUID v4 visitor id; staff get no capture (admins, the `vantage_exclude_user` filter) while subscribers do |
+| `php/channels-test.php` | Channel rules: AI chats as medium "ai" by referrer, Android app and utm_source (#69), Gemini not Google search (#70), owner-set medium kept, look-alike hosts, the earlier search / email / social / click-id / direct rules, visits report |
 | `php/pages-report-test.php` | Top converting pages (#68): ranking, page folding (query, trailing slash, home, other host, no page), people across devices, forms, top channel, filters, range, REST admin-only |
 | `php/privacy-test.php` | No personal data stored (#32): URL/value rules incl. tricky inputs, /collect and form paths, background scrub of old rows |
 | `php/data-rights-test.php` | Retention (only old rows, emptied visitors, past one batch, refuses if real data is older than its window); erasure and export through WordPress's privacy tools (both devices, others untouched, no email in output); pepper states incl. the upgrade case and erasure under a mismatched wp-config pepper; uninstall on a throwaway table prefix, with and without "keep data" |

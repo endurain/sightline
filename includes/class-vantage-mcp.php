@@ -371,7 +371,7 @@ class Vantage_MCP {
 			'definitions' => array(
 				'person'     => 'One browser (first-party id), merged across browsers when the same email is submitted on both. Pseudonymous: Vantage stores no names or emails.',
 				'touch'      => 'A visit that names a source: a campaign link (UTMs or an ad click id), the first-ever visit, or a return visit from another site (search, social, referral). Internal navigation and direct returns are not touches.',
-				'channel'    => '"source / medium" from UTMs. Without UTMs: ad click ids (gclid = google / cpc, msclkid = bing / cpc, fbclid = facebook / social), else the referring site (google / organic, linkedin / social, example.com / referral), else (direct).',
+				'channel'    => '"source / medium" from UTMs. Without UTMs: ad click ids (gclid = google / cpc, msclkid = bing / cpc, fbclid = facebook / social), else the referring site (google / organic, linkedin / social, chatgpt / ai, example.com / referral), else (direct). Medium "ai" = a click from an AI chat or answer engine (ChatGPT, Perplexity, Claude, Gemini, Copilot...), by referrer or the utm_source ChatGPT adds.',
 				'conversion' => 'A form submission accepted by the site\'s form plugin.',
 				'consent'    => 'Where a consent banner is used, people, touches and paths cover only visitors who consented. A conversion from a visitor without consent is credited to the campaign of the page the form was on (one touch, no history), when the site allows it; summary.conversions_without_consent counts them. get_visits counts entries from everyone, with and without consent.',
 				'models'     => array(

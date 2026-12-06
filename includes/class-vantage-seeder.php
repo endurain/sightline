@@ -272,9 +272,15 @@ class Vantage_Seeder {
 	private static function make_touch( $channels, $idx ) {
 		$roll = wp_rand( 1, 100 );
 
-		// ~20% organic search, ~12% direct, rest campaign traffic.
-		if ( $roll <= 20 ) {
+		// ~16% organic search, ~4% AI chats, ~12% direct, rest campaign traffic.
+		if ( $roll <= 16 ) {
 			return self::empty_touch( array( 'referrer' => 'https://www.google.com/' ) );
+		}
+		if ( $roll <= 18 ) {
+			return self::empty_touch( array( 'utm_source' => 'chatgpt.com' ) ); // what ChatGPT adds to links
+		}
+		if ( $roll <= 20 ) {
+			return self::empty_touch( array( 'referrer' => 19 === $roll ? 'https://www.perplexity.ai/' : 'https://gemini.google.com/' ) );
 		}
 		if ( $roll <= 32 ) {
 			return self::empty_touch( array() ); // direct
