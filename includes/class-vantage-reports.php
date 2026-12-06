@@ -71,6 +71,52 @@ class Vantage_Reports {
 		'com.twitter.android'                     => array( 'twitter', 'social' ),
 		'com.reddit.frontpage'                    => array( 'reddit', 'social' ),
 		'com.pinterest'                           => array( 'pinterest', 'social' ),
+		'com.openai.chatgpt'                      => array( 'chatgpt', 'ai' ),
+		'com.anthropic.claude'                    => array( 'claude', 'ai' ),
+		'ai.perplexity.app.android'               => array( 'perplexity', 'ai' ),
+		'com.google.android.apps.bard'            => array( 'gemini', 'ai' ),
+		'com.microsoft.copilot'                   => array( 'copilot', 'ai' ),
+	);
+
+	/**
+	 * AI chat and answer engines (#69): a click from one of these is medium
+	 * "ai". Matched on the host or a subdomain of it, and checked before the
+	 * search hosts: gemini.google.com is not Google search. Bing's own chat
+	 * (bing.com/chat) can't be told from Bing search by host and stays organic.
+	 */
+	private static $ai_hosts = array(
+		'chatgpt.com'           => 'chatgpt',
+		'chat.openai.com'       => 'chatgpt',
+		'perplexity.ai'         => 'perplexity',
+		'claude.ai'             => 'claude',
+		'gemini.google.com'     => 'gemini',
+		'bard.google.com'       => 'gemini',
+		'copilot.microsoft.com' => 'copilot',
+		'copilot.cloud.microsoft' => 'copilot',
+		'chat.deepseek.com'     => 'deepseek',
+		'meta.ai'               => 'meta ai',
+		'grok.com'              => 'grok',
+		'chat.mistral.ai'       => 'mistral',
+		'you.com'               => 'you.com',
+		'poe.com'               => 'poe',
+		'phind.com'             => 'phind',
+	);
+
+	/**
+	 * utm_source values AI apps add to their links (ChatGPT adds
+	 * utm_source=chatgpt.com). Only used when the link has no utm_medium: a
+	 * medium the site owner set (an AI ad, say) is kept as it is.
+	 */
+	private static $ai_utm_sources = array(
+		'chatgpt'    => 'chatgpt',
+		'openai'     => 'chatgpt',
+		'perplexity' => 'perplexity',
+		'claude'     => 'claude',
+		'gemini'     => 'gemini',
+		'copilot'    => 'copilot',
+		'deepseek'   => 'deepseek',
+		'grok'       => 'grok',
+		'mistral'    => 'mistral',
 	);
 
 	/** Webmail hosts: a click from these is email, whatever the brand. */
@@ -420,6 +466,10 @@ class Vantage_Reports {
 			if ( '(not set)' === $source && $click ) {
 				$source = $click[0];
 			}
+			if ( '(not set)' === $medium && ( $ai = self::ai_source( $source ) ) ) { // phpcs:ignore
+				$source = $ai;
+				$medium = 'ai';
+			}
 		} elseif ( $click ) {
 			$source = $click[0];
 			$medium = $click[1];
@@ -462,6 +512,10 @@ class Vantage_Reports {
 		if ( isset( self::$app_referrers[ $host ] ) ) {
 			return self::$app_referrers[ $host ];
 		}
+		$ai = self::ai_host( $host );
+		if ( $ai ) {
+			return array( $ai, 'ai' );
+		}
 		foreach ( self::$email_hosts as $mail_host => $name ) {
 			if ( $host === $mail_host || substr( $host, -strlen( '.' . $mail_host ) ) === '.' . $mail_host ) {
 				return array( $name, 'email' );
@@ -482,6 +536,32 @@ class Vantage_Reports {
 			}
 		}
 		return array( $host, 'referral' );
+	}
+
+	/** AI source name for a host (or a subdomain of a listed host), or null. */
+	private static function ai_host( $host ) {
+		foreach ( self::$ai_hosts as $ai_host => $name ) {
+			if ( $host === $ai_host || substr( $host, -strlen( '.' . $ai_host ) ) === '.' . $ai_host ) {
+				return $name;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * AI source name for a utm_source value ("chatgpt.com", "ChatGPT",
+	 * "perplexity.ai"), or null.
+	 */
+	private static function ai_source( $source ) {
+		$s = preg_replace( '/^www\./', '', strtolower( trim( (string) $source ) ) );
+		if ( '' === $s || '(not set)' === $s ) {
+			return null;
+		}
+		$host = self::ai_host( $s );
+		if ( $host ) {
+			return $host;
+		}
+		return isset( self::$ai_utm_sources[ $s ] ) ? self::$ai_utm_sources[ $s ] : null;
 	}
 
 	/** Does host contain the label (e.g. "google" in "news.google.co.uk")? */
