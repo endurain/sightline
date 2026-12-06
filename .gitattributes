@@ -1,0 +1,11 @@
+# What ships in a release zip (git archive, used by .github/workflows/release.yml).
+# Everything not listed here ships. Dev-only files are left out:
+/.github            export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/tests              export-ignore
+/tools              export-ignore
+/BUILD_PLAN.md      export-ignore
+/CLAUDE.md          export-ignore
+/docs/BUILD_LOG.md  export-ignore
+/docs/DEV_NOTES.md  export-ignore

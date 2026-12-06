@@ -1,0 +1,92 @@
+# Runs the full test suite (tests/run.sh) against a throwaway WordPress on
+# every pull request and on pushes to phase-5 / main.
+#
+# The site: WordPress + the form plugins at pinned versions (tests/ci/setup-wp.sh),
+# served by PHP's built-in server, MySQL from the runner, headless Chrome from
+# the runner. Same suite and env vars as on a dev machine (tests/README.md).
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [phase-5, main]
+  workflow_dispatch:
+  workflow_call: # the release workflow runs the suite before building a zip
+
+permissions:
+  contents: read
+
+concurrency:
+  # The workflow name keeps a direct run and the release workflow's call apart.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WP_ROOT: ${{ github.workspace }}/wp
+      VT_WP_ROOT: ${{ github.workspace }}/wp
+      VT_SITE: http://localhost:8080
+      VT_HOST: localhost:8080
+      VT_PHP: php
+      VT_CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: wp/wp-content/plugins/vantage
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2' # CF7 6.2+ needs 8.3; the suite pins CF7 6.1.4
+          extensions: mysqli, gd, zip
+          tools: wp-cli
+          coverage: none
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Start MySQL
+        run: sudo systemctl start mysql.service
+
+      - name: Build the WordPress site
+        run: sh "$WP_ROOT/wp-content/plugins/vantage/tests/ci/setup-wp.sh" "$WP_ROOT" "$VT_SITE"
+
+      - name: Start the web server
+        run: |
+          cd "$WP_ROOT"
+          PHP_CLI_SERVER_WORKERS=8 nohup wp server --host=localhost --port=8080 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null "$VT_SITE/" && break; sleep 1; done
+          curl -sf -o /dev/null -w "site up: %{http_code}\n" "$VT_SITE/"
+
+      # Form plugins show a one-time welcome screen on the first wp-admin visit
+      # after activation (WPForms' setup wizard took over the dashboard test).
+      # A real site's admin has been past it, so log in and visit once.
+      - name: First wp-admin visit
+        run: |
+          J="$RUNNER_TEMP/cookies.txt"
+          curl -s -o /dev/null -c "$J" -b "wordpress_test_cookie=WP%20Cookie%20check" \
+            --data-urlencode log=admin --data-urlencode pwd=admin --data-urlencode testcookie=1 "$VT_SITE/wp-login.php"
+          for i in 1 2; do curl -sL -o /dev/null -b "$J" -c "$J" -w "wp-admin: %{http_code} %{url_effective}\n" "$VT_SITE/wp-admin/"; done
+
+      - name: Test pages and demo data
+        working-directory: wp/wp-content/plugins/vantage/tests
+        run: |
+          php php/setup-forms.php
+          php php/seed-demo.php
+
+      - name: Install test tools
+        working-directory: wp/wp-content/plugins/vantage/tests
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+        run: npm ci
+
+      - name: Run the suite
+        working-directory: wp/wp-content/plugins/vantage/tests
+        run: sh run.sh
+
+      - name: Web server log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/server.log"

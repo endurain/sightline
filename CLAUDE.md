@@ -34,7 +34,7 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   without consent, also with the WP Consent API (0.11.2) + form fields use the
   customer's own names, standard utm_* (last touch) by default (0.12.0) +
   top converting pages report, dashboard card and AI tool (0.13.0).
-- Next: see "Known gaps / next work" in BUILD_LOG (test hardening #39-#41,
+- Next: see "Known gaps / next work" in BUILD_LOG (test hardening #40-#41; CI #39 done,
   pre-ship blockers #8 #15 #34 #57, real consent banners #46).
   **Open owner decisions D1-D8** (incl. beyond WordPress, the repo workflow,
   the agent-run support goal, site domain and noindex): the index at the top
@@ -87,7 +87,11 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 `tests/` has end-to-end checks for the form integrations (see `tests/README.md`;
 run `sh tests/run.sh` with the env vars set; this machine's values are in the
 site-level CLAUDE.md). Older phases were verified with suites that were lost, so
-they have no automated tests yet. How things are verified:
+they have no automated tests yet. GitHub Actions runs the whole suite on every
+pull request (`.github/workflows/tests.yml`, job `tests`, about 5 minutes) on a
+throwaway WordPress built by `tests/ci/setup-wp.sh`; wait for it to pass before
+reporting a pull request ready. A new test page or fixture goes in
+`tests/php/setup-forms.php` so CI gets it too. How things are verified:
 
 - PHP: load `wp-load.php` from the CLI and call classes / `rest_do_request()`.
 - Live HTTP: POST to `/wp-json/vantage/v1/collect` with an `Origin` of the site.
@@ -116,3 +120,37 @@ Gotchas that each cost real time:
 - The shell is zsh: unquoted `$var` lists don't word-split; macOS grep `-Z`
   doesn't NUL-separate. Use `find -exec`.
 - The REST admin cookie for tests expires after 2 hours.
+
+## Releases and rollback
+
+**Releasing** (only when the owner asks for a release):
+1. In a pull request: set the version in both places in `vantage.php` (the
+   `Version:` header and `VANTAGE_VERSION`), plus `VANTAGE_DB_VERSION` if the
+   schema changed. CI passes, the owner merges to `main`.
+2. Tag that commit on `main`: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`.
+3. `.github/workflows/release.yml` runs the suite on the tagged commit, checks
+   the tag matches the version, builds `vantage-X.Y.Z.zip` and publishes a
+   GitHub release with it and its SHA-256. Report the release link.
+
+What ships in the zip is set by `.gitattributes` (`export-ignore`): tests,
+tools, `.github`, this file and the dev docs stay out. A new dev-only file or
+folder goes there too. Dry run (builds the zip as an artifact, publishes
+nothing): automatic on a pull request that changes `release.yml` or
+`.gitattributes`, or Actions > Release > Run workflow.
+
+Never move, re-push or delete a tag or a release: a version number always
+means the same zip.
+
+**A bug reaches customers:**
+1. Stop the damage: the customer installs the last good zip from its release
+   page (Plugins > Add New > Upload, "Replace current with uploaded").
+   Settings and data stay. Downgrading across a schema change
+   (`VANTAGE_DB_VERSION`) is untested (#67): say so before advising it.
+2. Fix forward in a pull request: GitHub's **Revert** button on the merged pull
+   request that caused it, or a fix with a test that fails without it. CI
+   passes, the owner merges.
+3. Release a patch version (vX.Y.Z+1) as above.
+
+Never `git reset` or force-push `main` / `phase-5` to undo a change (both are
+protected against it): revert instead, so history and everyone's copies stay
+intact.
