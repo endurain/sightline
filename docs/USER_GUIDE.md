@@ -10,6 +10,23 @@ visitors take before they convert, without storing their email address.
 2. Activate **Vantage**.
 3. That's it for capture. Visits and touches start recording immediately.
 
+### Updates
+
+New versions show up under Dashboard > Updates and on the Plugins screen like
+any other plugin, and "Enable auto-updates" works. They come from Vantage's
+GitHub releases, not wordpress.org.
+
+Every release is signed. Your site installs an update only if its zip matches
+a signature made with Vantage's private key, which isn't stored on GitHub. A
+release that isn't signed, or a download that was changed, is refused.
+
+To check for updates the site asks GitHub about the latest release, about every
+six hours, with a generic "Vantage" user agent. It sends nothing about your
+site or its data. If your host blocks requests to GitHub, no update is shown;
+you can still install a new zip by hand (Plugins > Add New > Upload, "Replace
+current with uploaded"). Every version stays on its release page, so you can
+also go back to an earlier one that way.
+
 ## How it works (plain version)
 
 - Every visitor gets an anonymous id stored in their own browser.

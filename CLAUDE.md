@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#70), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#71), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
@@ -19,7 +19,7 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 
 ## Status (2026-12-03)
 
-- Version **0.14.0** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
+- Version **0.15.0** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
 - Built: Phases 0-5 (capture, ingestion, forms, iframe attribution, reports API,
   admin dashboard) + risk-register Tier 1 hardening + conversions from
   Formidable / Fluent / Ninja / Elementor Pro (0.8.1) + CRM fields filled in
@@ -34,7 +34,8 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   without consent, also with the WP Consent API (0.11.2) + form fields use the
   customer's own names, standard utm_* (last touch) by default (0.12.0) +
   top converting pages report, dashboard card and AI tool (0.13.0) + AI chats
-  as a channel type, medium "ai" (0.14.0).
+  as a channel type, medium "ai" (0.14.0) + signed updates from GitHub
+  releases (0.15.0).
 - Next: see "Known gaps / next work" in BUILD_LOG (test hardening #40-#41; CI #39 done,
   pre-ship blockers #8 #15 #34 #57, real consent banners #46).
   **Open owner decisions D1-D8** (incl. beyond WordPress, the repo workflow,
@@ -132,6 +133,12 @@ Gotchas that each cost real time:
 3. `.github/workflows/release.yml` runs the suite on the tagged commit, checks
    the tag matches the version, builds `vantage-X.Y.Z.zip` and publishes a
    GitHub release with it and its SHA-256. Report the release link.
+4. The owner signs it on their own machine:
+   `php tools/sign-release.php vX.Y.Z <secret-key-file>` (needs `gh`). This
+   uploads `vantage-X.Y.Z.zip.sig`. Sites are offered the update only once
+   it's there (`Vantage_Updater`, #71). The secret key never goes on GitHub,
+   in CI or in any repo, and Claude never handles it; only the public key is
+   in the code (`Vantage_Updater::$public_keys`).
 
 What ships in the zip is set by `.gitattributes` (`export-ignore`): tests,
 tools, `.github`, this file and the dev docs stay out. A new dev-only file or

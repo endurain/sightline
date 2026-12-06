@@ -18,6 +18,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | C1 | Visitors without consent: cookieless visit counts, landing-page form credit (0.11.0) | Done, except estimated totals (#55) | Yes: `cookieless-test.php` 33 checks (counter, visits report, form credit via $_POST / Fluent / Ninja, settings, summary, erasure, retention, schema upgrade 1 to 2 on a throwaway prefix), `cookieless-client.js` 22 browser checks (CF7 and Ninja submissions, reloads, internal pages, consent on the page, each setting), `admin-privacy.js` extended for the new setting (2026-12-03). Each new test shown to fail against deliberately broken code. Other form plugins in this mode #54; legal basis #57. 0.11.1 (2026-12-04): All visits tile, demo data without consent, journey stats leave those conversions out (#59-#60): `seeder-test.php` 12, `admin-dashboard.js` 8 |
 | R1 | Top converting pages: pages ranked by conversions sent from them; REST `reports/pages`, dashboard card, AI tool `get_top_pages` (0.13.0, #68) | Done | Yes: `pages-report-test.php` 17, `admin-dashboard.js` +2, `mcp-client.js` +2 (2026-12-04). Each shown to fail against broken code |
 | R2 | AI chats as a channel type: medium "ai" (chatgpt / ai, perplexity / ai...) by referrer, Android app or ChatGPT's utm_source (0.14.0, #69) | Done | Yes: `channels-test.php` 32 (2026-12-06), first tests of the channel rules since Phase 4's were lost. Each AI rule shown to fail against broken code |
+| U1 | Updates from GitHub releases, signed: the Updates screen and auto-updates install only a release whose zip matches a manifest signed with the owner's Ed25519 key (0.15.0, #71) | Done; needs the owner's key before the first signed release | Yes: `updater-test.php` 25 (2026-12-06), through WordPress's own update check with mocked HTTP. Each check shown to fail against broken code. Not yet run against a real GitHub release or a real install |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
 | A1 | AI assistant endpoint (MCP server, API keys) | Done (0.9.0), v1: API keys | Yes: official MCP SDK client 29 checks, PHP 10, settings UI 10 (2026-12-02). Not yet tried from Claude/ChatGPT apps against a public HTTPS site (#38) |
@@ -25,10 +26,20 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.14.0
+## Current version: 0.15.0
 
 ## Decisions log
 
+- **Updates come from GitHub releases, signed** (owner, 2026-12-06). The
+  plugin header `Update URI` points at the repo, so wordpress.org never
+  updates it; `Vantage_Updater` offers the latest release through the normal
+  Updates screen and auto-updates. A release is offered and installed only if
+  `vantage-X.Y.Z.zip.sig` holds { version, SHA-256 of the zip } signed with
+  the owner's Ed25519 key, which never goes on GitHub. So a taken-over GitHub
+  account can publish a release but can't get sites to install it. The owner
+  signs each release locally with `tools/sign-release.php`. Requests to GitHub
+  send "Vantage/x.y.z", not the site's address. wordpress.org doesn't allow
+  self-updaters in plugins it hosts: remove this if the plugin is ever listed there.
 - **Sink pattern.** REST controller never writes to the DB directly; it calls a
   `Vantage_Sink`. Default is `Vantage_DB_Sink`; filter `vantage_sink` swaps
   it. This is what lets Phase 7 (hosted) reuse ingestion unchanged.
@@ -388,6 +399,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 60 | Found while fixing #59: conversions credited without consent (one touch by design) were in touches per conversion, days to convert, top paths and top first touch. On the seed data the median days to convert fell from about 0.4 to 0, and one-touch paths moved up the top list. Affects real sites, not just demo data | Resolved in 0.11.1: the summary leaves them out of those stats (still in conversions and last touch), adds `journey_conversions`; tiles say "conversions with consent". Test: removing those conversions leaves the stats identical |
 | 61 | Same cause as #60, not fixed: the Sankey and the attribution models include conversions without consent as one-step journeys. Last touch is right for them; first touch, linear and position-based give the landing campaign full credit, though earlier visits may have happened | Open: decide whether to leave them out of the Sankey / models, or mark them (a "without consent" filter or node) |
 | 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | **Wrong as written** (owner challenged it, 2026-12-04): URL params need no id or storage, and in the default script order iframe forms already got the landing campaign in 0.11.0. Never tested then. The real gap is #62. Guide corrected in 0.11.2 |
+| 71 | **Feature: updates from GitHub releases, signed** (owner request 2026-12-06). See the decisions log. Fails closed: no public key, no `.sig`, another key, a broken signature, a signature for another version (an old release re-tagged as newer), a `.sig` hosted elsewhere, or a download that doesn't match: nothing is offered or installed. GitHub errors are retried after an hour, successes cached 6 hours | Done in 0.15.0. Before the first signed release the owner makes the key (`tools/signing-key.php`) and its public key goes in `Vantage_Updater::$public_keys`. Not tested: a real release and real install, key rotation, sites that block outgoing requests to GitHub (no updates offered; manual zip still works). Unauthenticated GitHub API is 60 requests an hour per IP: shared hosts with many sites on one IP may miss a check (retried an hour later) |
 | 70 | Found while building #69: clicks from Gemini (gemini.google.com) were counted as `google / organic`: the search rule matches "google" in any host label and "gemini" wasn't in the non-search subdomains. Inflated Google organic and hid Gemini traffic | Resolved in 0.14.0: AI hosts are checked before search hosts. Test fails on the old code |
 | 69 | **Feature: AI chats as a channel** (owner request 2026-12-06). Medium `ai` for ChatGPT (chatgpt.com, chat.openai.com, utm_source=chatgpt.com), Perplexity, Claude, Gemini, Copilot, DeepSeek, Meta AI, Grok, Mistral, You.com, Poe, Phind and their Android apps. A utm_source alone becomes AI only when there's no utm_medium (an owner-set medium is kept). Applies to every report and the visits counts, old data included (classification happens at report time). Demo data: about 4% AI touches | Done in 0.14.0. Limits: AI desktop/phone apps often send no referrer (counted as direct); bing.com/chat can't be told from Bing search; CRM fields get only the raw utm_source, no "ai" medium; AI crawlers and fetchers aren't counted (no JS) and AI browsers/agents look like people |
 | 68 | **Feature: top converting pages** (owner request 2026-12-04). Which pages conversions happen on, as a ranked list. Uses the existing `vt_conversions.page_url` (the page the form was sent from), no schema change. Query strings and trailing slashes ignored; another host keeps its host; missing page is "(page not recorded)". Includes conversions without consent (their page is real). Demo data now spreads conversions over six pages (it was almost all /contact) | Done in 0.13.0. Not done: conversion rate per page (needs page views per page, which Vantage doesn't record: touches store only the landing page); ranking by landing page instead of form page |
@@ -639,6 +651,25 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
 - Not tested: each real form plugin submitting a plain-named field (the
   matching rules are the same ones forms-crm.js proves per plugin for vt_*
   names); Ninja Field Keys with customer names; HubSpot's script-built embed.
+
+### Updates from GitHub releases, signed (0.15.0, #71): VERIFIED 2026-12-06
+- [x] `updater-test.php` (25): Update URI header; no key means nothing offered
+      and GitHub not asked; a signed release appears in the real
+      `wp_update_plugins()` data with the GitHub zip as package; user agent
+      "Vantage/x.y.z" without the site address; cached; install: signed zip
+      passes, changed download refused and its temp file removed, package from
+      anywhere else refused, other plugins and other filters untouched; not
+      offered: no .sig, another key, signature for another version, old
+      release re-tagged as newer, .sig hosted elsewhere, one bit of the
+      signature changed; older version listed as no update; GitHub error: not
+      offered, retried after an hour; `signing-key.php`: secret file mode 600,
+      not printed, never overwritten, refused inside the plugin.
+- Proven: signature not checked: 4 failures; download hash not checked: 1;
+      asset host not pinned: 1; version not bound to the signature: 1 (the
+      re-tag case, added after this mutation first passed); failures cached 6
+      hours: 1; no Update URI header: 5.
+- Not tested: `sign-release.php` end to end (needs a real release; usage and
+      bad-key paths only), a real update installed by WordPress, key rotation.
 
 ### AI chats as a channel (0.14.0, #69, #70): VERIFIED 2026-12-06
 - [x] `channels-test.php` (32): ChatGPT (both hosts, utm_source in any case),

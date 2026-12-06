@@ -5,7 +5,7 @@ touches, stores them first-party, ties repeat visits to a hashed identity (email
 is hashed with a server-side pepper, then discarded), and will visualize the path
 to conversion.
 
-**Status: v0.14.0, Phases 0–6 built (Phase 6 without a per-form tracking choice), plus Tier 1 hardening (cache-safe ingestion, Safari-safe visitor id, click-id channels, bot filtering, timezone, ingestion checks).** Capture, REST ingestion, form integration
+**Status: v0.15.0, Phases 0–6 built (Phase 6 without a per-form tracking choice), plus Tier 1 hardening (cache-safe ingestion, Safari-safe visitor id, click-id channels, bot filtering, timezone, ingestion checks).** Capture, REST ingestion, form integration
 with identity resolution (Contact Form 7, WPForms, Formidable, Fluent Forms and
 Ninja Forms verified; Gravity Forms and Elementor Pro wired but not yet verified), iframe form attribution
 for Pardot/HubSpot embeds, and the reporting API (attribution, Sankey data,
