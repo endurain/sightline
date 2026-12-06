@@ -23,6 +23,11 @@ const FORMS = {
       for (const invalid of [false, true]) {
         const f = FORMS[name];
         const { ctx, page } = await newVisitor(browser);
+        // POSTs and failed requests, shown when a check fails.
+        const net = [];
+        page.on('response', r => { if (r.request().method() === 'POST' || r.status() >= 400) { r.text().then(t => net.push(r.request().method() + ' ' + r.status() + ' ' + r.url().replace(SITE, '') + ' ' + t.replace(/\s+/g, ' ').slice(0, 160) + (r.request().method() === 'POST' ? ' sent: ' + String(r.request().postData() || '(no body visible)').replace(/\s+/g, ' ').slice(0, 400) : '')), () => net.push(r.status() + ' ' + r.url())); } });
+        page.on('requestfailed', r => net.push('FAILED ' + r.url().replace(SITE, '') + ' ' + (r.failure() || {}).errorText));
+        page.on('pageerror', e => net.push('JS ' + String(e).slice(0, 160)));
         const campaign = name + (invalid ? 'bad' : 'ok') + Date.now();
         await page.goto(SITE + '/?utm_source=vtformtest&utm_medium=email&utm_campaign=' + campaign + '&vt_selftest=1', { waitUntil: 'load' });
         await sleep(800);
@@ -41,7 +46,10 @@ const FORMS = {
         }
         await page.click(f.submit);
         await sleep(invalid ? 5000 : 4000);
-        runs.push({ name, invalid, anon, campaign, type: f.type });
+        // What the page says after submitting (a thank-you, a validation or
+        // spam message), shown when a check fails.
+        const after = await page.evaluate(() => (document.querySelector('.entry-content, main') || document.body).innerText.replace(/\s+/g, ' ').trim().slice(0, 240)).catch(() => '');
+        runs.push({ name, invalid, anon, campaign, type: f.type, after, net: net.filter(n => !/\/wp-json\/vantage\//.test(n)) });
         await ctx.close();
       }
     }
@@ -56,7 +64,7 @@ const FORMS = {
       check(r.name + ' rejected submission records nothing', got && got.conversions.length === 0, JSON.stringify(got && got.conversions));
     } else {
       const ok = got && got.conversions.length === 1 && got.conversions[0] === r.type && got.email_hash && got.campaigns.includes(r.campaign);
-      check(r.name + ' one conversion, email hash, right visitor', !!ok, JSON.stringify(got));
+      check(r.name + ' one conversion, email hash, right visitor', !!ok, JSON.stringify(got) + (ok ? '' : ' page after submit: ' + r.after + ' | requests: ' + JSON.stringify(r.net)));
     }
   }
   done();

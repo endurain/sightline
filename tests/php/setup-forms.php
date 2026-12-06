@@ -2,7 +2,8 @@
 /**
  * Creates the "Vantage Test" form in each installed test form plugin, with CRM
  * pass-through fields named the way that plugin names fields, and one page per
- * form. Also a raw-markup page imitating Elementor Pro and Gravity Forms output.
+ * form. Also a raw-markup page imitating Elementor Pro and Gravity Forms output,
+ * and the iframe page (a Pardot form, a video and a look-alike domain).
  * Idempotent: reuses what it already made. Prints the pages it made.
  *
  * Needs (each optional; missing plugins are skipped): Contact Form 7, WPForms Lite,
@@ -58,7 +59,8 @@ if ( function_exists( 'wpforms' ) ) {
 	if ( $existing && preg_match( '/\[wpforms id="(\d+)"/', $existing->post_content, $m ) && wpforms()->form->get( (int) $m[1] ) ) {
 		$wid = (int) $m[1];
 	}
-	foreach ( $wid ? array() : (array) wpforms()->form->get( '' ) as $f ) {
+	// get( '' ) returns false when the site has no forms yet.
+	foreach ( $wid ? array() : (array) ( wpforms()->form->get( '' ) ?: array() ) as $f ) {
 		if ( 'Vantage WPForms Test' === $f->post_title ) {
 			$wid = (int) $f->ID;
 		}
@@ -77,6 +79,11 @@ if ( function_exists( 'wpforms' ) ) {
 		wpforms()->form->update( $wid, $data );
 	}
 	$data = wpforms()->form->get( $wid, array( 'content_only' => true ) );
+	// The form's settings must carry its own id: WPForms renders wpforms[id]
+	// from it, and a form created through form->add() on a fresh site has none,
+	// so every submission came back {"success":false} (#65).
+	$dirty = (int) ( $data['id'] ?? 0 ) !== $wid;
+	$data['id'] = $wid;
 	$have = false;
 	foreach ( (array) $data['fields'] as $fl ) {
 		if ( 'vt_first_utm_source' === ( $fl['css'] ?? '' ) ) {
@@ -87,6 +94,9 @@ if ( function_exists( 'wpforms' ) ) {
 		$next                    = max( (int) ( $data['field_id'] ?? 0 ), max( array_keys( $data['fields'] ) ) + 1 );
 		$data['fields'][ $next ] = array( 'id' => (string) $next, 'type' => 'text', 'label' => 'vt first source', 'css' => 'vt_first_utm_source', 'size' => 'medium' );
 		$data['field_id']        = $next + 1;
+		$dirty                   = true;
+	}
+	if ( $dirty ) {
 		wpforms()->form->update( $wid, $data );
 	}
 	$out['wpforms'] = vt_page( 'vantage-wpforms-test', 'Vantage WPForms Test', '[wpforms id="' . $wid . '"]' );
@@ -182,5 +192,16 @@ $html          = '<!-- wp:html -->
 </form>
 <!-- /wp:html -->';
 $out['markup'] = vt_page( 'vantage-markup-test', 'Vantage Markup Test', $html );
+
+/* ---- Iframe forms: a Pardot form (allowlisted), a video (not), a look-alike domain (not), and a CF7 form ---- */
+$iframes = '<!-- wp:html -->
+<iframe id="sl-pardot" src="https://go.pardot.com/l/123/2026-01-01/abc?existing=1" width="400" height="300"></iframe>
+<iframe id="sl-yt" src="https://www.youtube.com/embed/xyz" width="400" height="300"></iframe>
+<iframe id="sl-evil" src="https://go.pardot.com.evil.test/x" width="400" height="300"></iframe>
+<!-- /wp:html -->';
+if ( isset( $cf ) ) {
+	$iframes .= "\n[contact-form-7 id=\"" . $cf->id() . "\"]";
+}
+$out['iframe'] = vt_page( 'vantage-iframe-test', 'Vantage Iframe Test', $iframes );
 
 echo wp_json_encode( $out ), "\n";

@@ -13,6 +13,12 @@ PHP script exits unless run from the command line.
 2. `cd tests && PUPPETEER_SKIP_DOWNLOAD=1 npm install` (uses your installed Chrome).
 3. Set the env vars below, then create the test forms and pages:
    `php tests/php/setup-forms.php` (idempotent).
+4. Switch on iframe attribution (Settings > Iframe forms, or option
+   `vantage_iframe_enabled` = 1) and seed demo data for the dashboard test
+   (Settings > Seed demo data, or `php tests/php/seed-demo.php`).
+
+GitHub Actions does all of this on a throwaway site for every pull request:
+`.github/workflows/tests.yml` and `tests/ci/setup-wp.sh` (pinned plugin versions).
 
 | Env var | What | Default |
 |---|---|---|
