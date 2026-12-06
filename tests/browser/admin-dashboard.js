@@ -6,6 +6,7 @@
 //   - the Conversions tile says how many came without consent; the journey
 //     tiles say they cover conversions with consent only
 //   - all tiles sit in one row on a wide screen; no console errors
+//   - Top converting pages: ranked rows, within the Conversions total (#68)
 // Usage: node tests/browser/admin-dashboard.js
 const { SITE, sleep, check, done, launch, newVisitor, php } = require('./lib');
 
@@ -51,6 +52,28 @@ const num = s => parseInt(String(s).replace(/[^0-9]/g, ''), 10);
 
     const tops = await page.$$eval('.vt-tile', els => els.map(e => Math.round(e.getBoundingClientRect().top)));
     check('all tiles in one row at 1440px', tops.length === 7 && new Set(tops).size === 1, tops.join(','));
+
+    // Top converting pages (#68), on the paths tab.
+    const pagesCard = await page.evaluate(() => {
+      const card = document.getElementById('vt-pages-card');
+      if (!card) { return null; }
+      const rows = [...card.querySelectorAll('tbody tr')].map(tr => ({
+        rank: parseInt(tr.querySelector('.vt-rank').textContent, 10),
+        page: tr.querySelector('.vt-page').textContent,
+        conv: parseInt(tr.querySelector('.vt-bar-val').textContent.replace(/,/g, ''), 10),
+      }));
+      return { visible: card.offsetParent !== null, rows, overflow: card.scrollWidth > card.clientWidth + 1, sub: card.querySelector('.vt-card-sub').textContent };
+    });
+    const convTotal = await page.$$eval('.vt-tile', els => {
+      const t = els.find(e => e.querySelector('.vt-tile-label').textContent === 'Conversions');
+      return t ? parseInt(t.querySelector('.vt-tile-value').textContent.replace(/[^0-9]/g, ''), 10) : NaN;
+    });
+    const pr = (pagesCard && pagesCard.rows) || [];
+    check('Top converting pages: ranked rows on the paths tab', !!pagesCard && pagesCard.visible && pr.length > 0 && pr.length <= 10 &&
+      pr.every((r, i) => r.rank === i + 1 && r.page.length > 0 && (i === 0 || pr[i - 1].conv >= r.conv)),
+      pr.slice(0, 3).map(r => r.rank + '. ' + r.page + ' ' + r.conv).join(' | '));
+    check('Top converting pages: no more than the Conversions tile, no overflow', pr.reduce((n, r) => n + r.conv, 0) <= convTotal && !pagesCard.overflow &&
+      pagesCard.sub.indexOf('Share of ' + convTotal.toLocaleString('en-US') + ' conversions') !== -1, pagesCard && pagesCard.sub.slice(0, 90));
 
     const before = await page.$eval('#vt-panel-traffic', el => el.hidden);
     const link = await page.$('#vt-tile-visits button.vt-tile-link');

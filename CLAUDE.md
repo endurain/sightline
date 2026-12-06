@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#67), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#68), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
@@ -19,7 +19,7 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 
 ## Status (2026-12-03)
 
-- Version **0.12.0** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
+- Version **0.13.0** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
 - Built: Phases 0-5 (capture, ingestion, forms, iframe attribution, reports API,
   admin dashboard) + risk-register Tier 1 hardening + conversions from
   Formidable / Fluent / Ninja / Elementor Pro (0.8.1) + CRM fields filled in
@@ -32,7 +32,8 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   landing-page form credit (0.11.0); All visits tile, demo data without consent,
   journey stats without them (0.11.1); iframe forms get the landing campaign
   without consent, also with the WP Consent API (0.11.2) + form fields use the
-  customer's own names, standard utm_* (last touch) by default (0.12.0).
+  customer's own names, standard utm_* (last touch) by default (0.12.0) +
+  top converting pages report, dashboard card and AI tool (0.13.0).
 - Next: see "Known gaps / next work" in BUILD_LOG (test hardening #40-#41; CI #39 done,
   pre-ship blockers #8 #15 #34 #57, real consent banners #46).
   **Open owner decisions D1-D8** (incl. beyond WordPress, the repo workflow,
@@ -74,7 +75,12 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 - Prefixes: tables `vt_`, classes `Vantage_`, options/hooks `vantage_`.
 - Bump `VANTAGE_VERSION` per phase/fix batch; `VANTAGE_DB_VERSION` only on schema change.
 - Owner style for docs/copy: plain, technical, **no em dashes**.
-- Commit to a branch, not `main`; the owner decides merges.
+- **One pull request per item** (owner decision D4, 2026-12-04): branch off
+  `phase-5` (e.g. `ci-tests`), do the work with its tests, run the full suite,
+  push, open a pull request into `phase-5` with `gh`, wait for any checks, then
+  report the link with what was tested and what wasn't. The owner merges;
+  never merge your own pull request or push to `phase-5` / `main` directly.
+  Both branches are protected (pull requests only, no force-push).
 
 ## Testing: how and the gotchas
 

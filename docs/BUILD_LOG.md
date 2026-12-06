@@ -16,6 +16,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 6 | Privacy, settings, retention, deletion | Done (0.10.0), except a per-form tracking choice (#45) | Yes: `data-rights-test.php` 41 checks (retention, erasure/export, pepper states, uninstall), `consent-client.js` 26 browser checks against the WP Consent API 2.1.0 with a simulated banner, `admin-privacy.js` 12 (2026-12-03). Each new test shown to fail against deliberately broken code. Real banners (Complianz, CookieYes) not yet tried (#46) |
 | F2 | Form fields use the customer's own names: mapping in Settings > Form fields, standard utm_* (last touch) and click ids by default, vt_* kept; iframe URLs get the same (0.12.0) | Done | Yes: `fields-test.php` 22, `fields-client.js` 23 browser checks (2026-12-04). Each shown to fail against broken code. Real form plugins submitting plain names: same matching as the tested vt_* names, not resubmitted per plugin; Ninja Field Keys with custom names untested |
 | C1 | Visitors without consent: cookieless visit counts, landing-page form credit (0.11.0) | Done, except estimated totals (#55) | Yes: `cookieless-test.php` 33 checks (counter, visits report, form credit via $_POST / Fluent / Ninja, settings, summary, erasure, retention, schema upgrade 1 to 2 on a throwaway prefix), `cookieless-client.js` 22 browser checks (CF7 and Ninja submissions, reloads, internal pages, consent on the page, each setting), `admin-privacy.js` extended for the new setting (2026-12-03). Each new test shown to fail against deliberately broken code. Other form plugins in this mode #54; legal basis #57. 0.11.1 (2026-12-04): All visits tile, demo data without consent, journey stats leave those conversions out (#59-#60): `seeder-test.php` 12, `admin-dashboard.js` 8 |
+| R1 | Top converting pages: pages ranked by conversions sent from them; REST `reports/pages`, dashboard card, AI tool `get_top_pages` (0.13.0, #68) | Done | Yes: `pages-report-test.php` 17, `admin-dashboard.js` +2, `mcp-client.js` +2 (2026-12-04). Each shown to fail against broken code |
 | 7 | Hosted dashboard / SaaS | Parked | — |
 | T1 | Risk register Tier 1 (#1-#6): cache, Safari, click ids, bots, timezone, spoofing | Done (0.8.0) | Yes: 82 server + 30 HTTP + 17 browser checks (2026-11-24); limits logged as #16-#27 |
 | A1 | AI assistant endpoint (MCP server, API keys) | Done (0.9.0), v1: API keys | Yes: official MCP SDK client 29 checks, PHP 10, settings UI 10 (2026-12-02). Not yet tried from Claude/ChatGPT apps against a public HTTPS site (#38) |
@@ -23,7 +24,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | T1b | Tier 1 brief leftovers: staff exclusion, maintained bot list, /collect body cap, form-path UUID check (#30); found and fixed the backlog-loss bug (#37) | Done (0.8.3) | Yes: `tests/` (bots 42, ingest 17, client 8 checks; all form tests re-run) (2026-12-02) |
 | F1 | More form plugins: Formidable, Fluent Forms, Ninja Forms, Elementor Pro; CRM fields filled in all of them (0.8.2) | Done (0.8.1, 0.8.2) | Yes for Formidable 7.1.1, Fluent 6.2.17, Ninja 3.16.2 (+ CF7/WPForms regression), valid and rejected submissions in headless Chrome (2026-12-02). Elementor Pro: stand-in record only (#35) |
 
-## Current version: 0.12.0
+## Current version: 0.13.0
 
 ## Decisions log
 
@@ -386,6 +387,7 @@ See `BUILD_PLAN.md` (repo root) for the full phase plan.
 | 60 | Found while fixing #59: conversions credited without consent (one touch by design) were in touches per conversion, days to convert, top paths and top first touch. On the seed data the median days to convert fell from about 0.4 to 0, and one-touch paths moved up the top list. Affects real sites, not just demo data | Resolved in 0.11.1: the summary leaves them out of those stats (still in conversions and last touch), adds `journey_conversions`; tiles say "conversions with consent". Test: removing those conversions leaves the stats identical |
 | 61 | Same cause as #60, not fixed: the Sankey and the attribution models include conversions without consent as one-step journeys. Last touch is right for them; first touch, linear and position-based give the landing campaign full credit, though earlier visits may have happened | Open: decide whether to leave them out of the Sankey / models, or mark them (a "without consent" filter or node) |
 | 52 | Without consent, iframe forms (Pardot, HubSpot embeds) get no campaign: iframe attribution needs the visitor id | **Wrong as written** (owner challenged it, 2026-12-04): URL params need no id or storage, and in the default script order iframe forms already got the landing campaign in 0.11.0. Never tested then. The real gap is #62. Guide corrected in 0.11.2 |
+| 68 | **Feature: top converting pages** (owner request 2026-12-04). Which pages conversions happen on, as a ranked list. Uses the existing `vt_conversions.page_url` (the page the form was sent from), no schema change. Query strings and trailing slashes ignored; another host keeps its host; missing page is "(page not recorded)". Includes conversions without consent (their page is real). Demo data now spreads conversions over six pages (it was almost all /contact) | Done in 0.13.0. Not done: conversion rate per page (needs page views per page, which Vantage doesn't record: touches store only the landing page); ranking by landing page instead of form page |
 | 64 | **Planned: headless WordPress support** (WP as CMS, separate frontend such as Next.js or Astro). Not tested. capture.js is already framework-agnostic and /collect and /hit are REST, but on a headless site: nothing enqueues capture.js or prints `VantageConfig` (a hand copy goes stale); the frontend domain must be added via `vantage_allowed_hosts` or requests get 403; with WP on another domain the server-set `vt_anon` cookie doesn't apply (capture.js sends `credentials: 'same-origin'`), so ids fall back to script storage (Safari 7-day wipe, #18); conversions are recorded only when forms submit through WP (CF7 / Gravity REST with `vt_anon_id`), not when they post straight to HubSpot / Pardot; iframe deferral (output buffer) doesn't run, so iframe forms load twice; staff exclusion needs `?vantage_optout=1`; the WP Consent API isn't on the frontend (use `vantage:consent`). Recommended setup today: proxy `/wp-json/vantage/*` through the frontend domain (one origin: no allowed-host setting, no CORS, server cookie works) | Planned. Scope: (1) public cacheable config endpoint `/vantage/v1/config`, maybe an npm loader; (2) "allowed frontend domains" setting; (3) server-to-server conversion endpoint with API key for forms that skip WP (auth, rate limits, forgery); (4) headless setup guide (proxy, forms); (5) tests: static frontend on a second domain, proxied and cross-domain, in Chrome. Estimate: 1-4 about a day, 3 another day or so |
 | 65 | Found by the first CI run (#39): on a fresh site, `setup-forms.php` made the WPForms test form with `form->add()`, whose stored settings have no form id. WPForms renders `wpforms[id]` from them, so the form posted id 0 and every submission came back `{"success":false}`, no conversion. The dev site's form was older and had its id, so it never showed. A test-fixture bug; Vantage was not involved | Resolved 2026-12-04: `setup-forms.php` stores the id in the form's settings |
 | 66 | Found setting up CI (#39), environment only: right after a form plugin is activated, the next WP-CLI command can exit 0 having done nothing (an install, then an activation, were swallowed), and the first wp-admin visit shows WPForms' setup wizard instead of the page asked for (it took over the dashboard test). Likely the plugins' redirect-after-activation | Handled in CI: install everything, activate everything in one command, check each plugin is active and the iframe setting stuck, and visit wp-admin once as admin before the tests |
@@ -635,6 +637,25 @@ Fixture test: six hand-built people in Jan 2020 inside a rolled-back transaction
   matching rules are the same ones forms-crm.js proves per plugin for vt_*
   names); Ninja Field Keys with customer names; HubSpot's script-built embed.
 
+### Top converting pages (0.13.0, #68): VERIFIED 2026-12-04
+- [x] Report (17, `pages-report-test.php`, own visitors dated 2001, deleted
+      after): ranked by conversions, ties by name; `?x=1` and trailing slash
+      fold into one page; "/" for home; other host kept without www; no page
+      recorded is its own row; share; people stitched across devices count once
+      and a repeat converter counts once; distinct forms; top last-touch channel;
+      channel filter; out-of-range conversions left out; empty range; title and
+      link for site pages; REST admin-only and same rows.
+- [x] Dashboard (`admin-dashboard.js` +2): card on the paths tab, ranks 1..n,
+      non-increasing, at most 10 rows by default, sums no more than the
+      Conversions tile, no horizontal overflow. Screenshots at 1440 and 600 px.
+- [x] AI tool (`mcp-client.js` +2): `get_top_pages` listed, ranked, no query
+      strings, conversions add up to the summary.
+- Proven: trailing slash not folded: 10 failures; people counted per
+      conversion: 1; people counted per device: 1; ranked by name only: 2.
+- Full suite 427 passed (2026-12-04, local).
+- Not tested: "Show all" button (seed data has 7 pages, under the 10 shown);
+      more than 100 pages; titles for custom post types and subdirectory installs.
+
 ### Dashboard and demo data for visitors without consent (0.11.1): VERIFIED 2026-12-04
 - [x] Seeder on a throwaway prefix (12): ~4% cookieless converters with one
       touch and a conversion on the landing page within 15 minutes; counts with
@@ -715,7 +736,7 @@ until the owner decides. Details are in the entries further down.
 | D1 | How the Sankey and attribution models treat one-touch conversions without consent (#61) | Leave them out of both, show the count beside them |
 | D2 | Beyond WordPress: own-site plugins (Craft, Drupal) or a hosted Vantage (Webflow, HubSpot CMS)? | See the entry below; design #64 as a CMS-neutral API either way |
 | D3 | The brief's bootstrap endpoint (`/hello`) | Don't build it |
-| D4 | Plugin repo workflow: one pull request per item into `phase-5` with branch protection, or keep committing to `phase-5` | One pull request per item (matches the site repo); until decided, commits go to `phase-5` |
+| D4 | Plugin repo workflow | **Decided 2026-12-04:** one pull request per item into `phase-5`; `phase-5` and `main` protected (pull requests only). Required test checks follow with CI (#39) |
 | D5 | When to start the agent-run support goal (entry below) | First step done: the tests run in GitHub CI (#39). Next would be the mailbox and a private ticket store |
 | D6 | Site (endurain/throughline): hide from search engines (noindex) until the placeholders are filled? | Yes, if the site URL will be shared before then |
 | D7 | Site: point getcomperio.com at it, and stay on GitHub Pages or move to Cloudflare Pages? | Cloudflare Pages once agents propose changes (a preview link per pull request) |
