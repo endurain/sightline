@@ -48,7 +48,9 @@ class Vantage_Updater {
 	 *
 	 * @var string[]
 	 */
-	protected static $public_keys = array();
+	protected static $public_keys = array(
+		'/GegJaVFRseQjI9m+wdv6r8nApZ2wUhorU1Vvxt0ED4=', // Owner's release key, made 2026-12-08.
+	);
 
 	/** Hook in. */
 	public static function init() {

@@ -99,6 +99,8 @@ try {
 	$data = get_plugins();
 	vt_check( 'plugin header has Update URI (wordpress.org will not update it)', isset( $data[ $base ]['UpdateURI'] ) && $repo === $data[ $base ]['UpdateURI'], $data[ $base ]['UpdateURI'] ?? '' );
 
+	vt_check( 'shipped with at least one valid public key (else updates are silently off)', $vt_saved_keys && array_reduce( $vt_saved_keys, function ( $ok, $k ) { $b = base64_decode( $k, true ); return $ok && false !== $b && SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES === strlen( $b ); }, true ), (string) count( $vt_saved_keys ) );
+
 	/* No key: fail closed. */
 	$vt_keys->setValue( null, array() );
 	vt_release( '9.9.1', vt_manifest( '9.9.1', $sha, sodium_crypto_sign_secretkey( $pair ) ) );
