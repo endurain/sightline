@@ -130,7 +130,7 @@ class Vantage_REST {
 		}
 
 		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
-		$key = 'vt_rl_' . md5( $ip );
+		$key = 'vt_rl_' . md5( self::rate_subject( $ip ) );
 		$n   = (int) get_transient( $key );
 		if ( $n >= self::RATE_PER_MINUTE ) {
 			return new WP_Error( 'vantage_rate_limited', 'Too many requests.', array( 'status' => 429 ) );
@@ -138,6 +138,27 @@ class Vantage_REST {
 		set_transient( $key, $n + 1, MINUTE_IN_SECONDS );
 
 		return true;
+	}
+
+	/**
+	 * What the per-IP rate limit counts: the address for IPv4, the /64 network
+	 * for IPv6. One IPv6 connection usually owns a whole /64, so counting single
+	 * addresses would let one machine rotate through billions of them (and
+	 * create a rate-limit row for each, #74).
+	 *
+	 * @param string $ip REMOTE_ADDR.
+	 * @return string
+	 */
+	public static function rate_subject( $ip ) {
+		$ip = trim( (string) $ip );
+		if ( false === strpos( $ip, ':' ) ) {
+			return $ip;
+		}
+		$bin = @inet_pton( $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( false === $bin || 16 !== strlen( $bin ) ) {
+			return $ip;
+		}
+		return bin2hex( substr( $bin, 0, 8 ) ) . '::/64';
 	}
 
 	/**
@@ -177,6 +198,9 @@ class Vantage_REST {
 		$rejected += max( 0, count( $raw ) - self::MAX_PER_REQUEST );
 
 		// Per-visitor daily cap (stops one id being stuffed with fake history).
+		// The count is kept only for visitors seen before: a new id's first
+		// request (at most MAX_PER_REQUEST touches) writes no counter, so a
+		// flood of made-up ids doesn't add rows to the options table (#74).
 		$cap_key = 'vt_cap_' . md5( $anon_id . gmdate( 'Ymd' ) );
 		$used    = (int) get_transient( $cap_key );
 		$room    = max( 0, self::MAX_PER_DAY - $used );
@@ -187,16 +211,19 @@ class Vantage_REST {
 
 		$result = array( 'visitor_id' => 0, 'inserted' => 0 );
 		if ( $touches ) {
-			set_transient( $cap_key, $used + count( $touches ), DAY_IN_SECONDS );
 			$result = Vantage_Sinks::get()->record( $anon_id, $touches );
+			if ( empty( $result['new'] ) ) {
+				set_transient( $cap_key, $used + count( $touches ), DAY_IN_SECONDS );
+			}
 		}
 
 		self::set_cookie( $anon_id );
 
 		return self::response(
 			array(
+				// No visitor_id: it's a row number, so it told anyone roughly how
+				// many visitors the site has had (#72). capture.js never used it.
 				'ok'         => true,
-				'visitor_id' => (int) $result['visitor_id'],
 				'inserted'   => (int) $result['inserted'],
 				'rejected'   => $rejected,
 			),

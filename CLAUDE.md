@@ -7,7 +7,7 @@ Privacy-first multi-touch attribution plugin for WordPress (renamed from
 
 | Doc | What it's for |
 |---|---|
-| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#71), test checklists, "Known gaps / next work" at the bottom |
+| `docs/BUILD_LOG.md` | **Source of truth for status.** Phase table, decisions log, issues log (#1-#76), test checklists, "Known gaps / next work" at the bottom |
 | `BUILD_PLAN.md` | Original phased plan (Phases 0-7) and architecture rules |
 | `docs/DEV_NOTES.md` | Architecture diagrams, file map, conventions |
 | `docs/USER_GUIDE.md` | Customer-facing guide, incl. "Accuracy and known limits" |
@@ -19,7 +19,7 @@ numbers appear in BUILD_LOG as "R#" or "register #".
 
 ## Status (2026-12-03)
 
-- Version **0.15.0** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
+- Version **0.15.1** on branch `phase-5` (pushed; `main` is still at 0.5.0, not merged).
 - Built: Phases 0-5 (capture, ingestion, forms, iframe attribution, reports API,
   admin dashboard) + risk-register Tier 1 hardening + conversions from
   Formidable / Fluent / Ninja / Elementor Pro (0.8.1) + CRM fields filled in
@@ -35,9 +35,9 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   customer's own names, standard utm_* (last touch) by default (0.12.0) +
   top converting pages report, dashboard card and AI tool (0.13.0) + AI chats
   as a channel type, medium "ai" (0.14.0) + signed updates from GitHub
-  releases (0.15.0).
+  releases (0.15.0) + security review fixes (0.15.1, #34, #72-#75).
 - Next: see "Known gaps / next work" in BUILD_LOG (test hardening #40-#41; CI #39 done,
-  pre-ship blockers #8 #15 #34 #57, real consent banners #46).
+  pre-ship blockers #8 #15 #57 #76 (seed button, remove before live), real consent banners #46).
   **Open owner decisions D1-D8** (incl. beyond WordPress, the repo workflow,
   the agent-run support goal, site domain and noindex): the index at the top
   of BUILD_LOG "Known gaps". Don't decide them; recommend and wait.

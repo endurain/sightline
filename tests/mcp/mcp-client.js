@@ -19,6 +19,7 @@ async function connect(key) {
 (async () => {
   const made = JSON.parse(php('api-key', ['create', 'mcp test ' + Date.now()]));
   const spare = JSON.parse(php('api-key', ['create', 'mcp rate test']));
+  const batchKey = JSON.parse(php('api-key', ['create', 'mcp batch test']));
   try {
     /* Protocol */
     const client = await connect(made.key);
@@ -121,9 +122,24 @@ async function connect(key) {
       if (x.status === 429) { first429 = i; }
     }
     check('rate limit: 61st call in a minute gets 429', first429 === 61, String(first429));
+
+    /* Batches: at most 10 messages, each counts toward the limit (#75) */
+    const pings = n => Array.from({ length: n }, (_, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'ping' }));
+    r = await post(batchKey.key, pings(11));
+    const big = await r.json();
+    check('batch of 11: refused with 400 / -32600', r.status === 400 && big.error && big.error.code === -32600, r.status + ' ' + JSON.stringify(big));
+    const statuses = [];
+    for (let i = 0; i < 4; i++) { statuses.push((await post(batchKey.key, pings(10))).status); }
+    check('batches of 10: answered while under the limit', statuses.every(s => s === 200), statuses.join(','));
+    // 11 (the refused batch still costs) + 40 = 51 used: a batch of 10 would make 61.
+    r = await post(batchKey.key, pings(10));
+    check('batch that would pass 60 messages: 429', r.status === 429, String(r.status));
+    r = await post(batchKey.key, pings(9));
+    check('... while 9 more still fit', r.status === 200, String(r.status));
   } finally {
     php('api-key', ['revoke', made.id]);
     php('api-key', ['revoke', spare.id]);
+    php('api-key', ['revoke', batchKey.id]);
   }
   done();
 })().catch(e => { console.log('FAIL crashed: ' + e.message); process.exitCode = 1; });

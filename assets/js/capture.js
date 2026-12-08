@@ -103,7 +103,9 @@
 			d.setTime(d.getTime() + days * 864e5);
 			exp = '; expires=' + d.toUTCString();
 		}
-		document.cookie = name + '=' + encodeURIComponent(value) + exp + '; path=/; SameSite=Lax';
+		// Secure on https pages, like the copy the server sets (#73).
+		var secure = window.location && window.location.protocol === 'https:' ? '; Secure' : '';
+		document.cookie = name + '=' + encodeURIComponent(value) + exp + '; path=/; SameSite=Lax' + secure;
 	}
 	function getCookie(name) {
 		var m = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
