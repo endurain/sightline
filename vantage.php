@@ -3,12 +3,13 @@
  * Plugin Name:       Vantage
  * Plugin URI:        https://getcompario.com/vantage
  * Description:       Privacy-first multi-touch attribution. Captures UTM/ad-click touches, stores them first-party, and visualizes the path to conversion. Consent mode (with cookieless counting for visitors who decline), retention and erasure built in.
- * Version:           0.14.0
+ * Version:           0.15.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Zac Sanders
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Update URI:        https://github.com/endurain/sightline
  * Text Domain:       vantage
  *
  * @package Vantage
@@ -18,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'VANTAGE_VERSION', '0.14.0' );
+define( 'VANTAGE_VERSION', '0.15.0' );
 define( 'VANTAGE_DB_VERSION', '2' );
 define( 'VANTAGE_FILE', __FILE__ );
 define( 'VANTAGE_DIR', plugin_dir_path( __FILE__ ) );
@@ -46,6 +47,7 @@ require_once VANTAGE_DIR . 'includes/class-vantage-reports.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-rest-admin.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-api-keys.php';
 require_once VANTAGE_DIR . 'includes/class-vantage-mcp.php';
+require_once VANTAGE_DIR . 'includes/class-vantage-updater.php';
 
 Vantage_Privacy::init();
 Vantage_Consent::init();
@@ -58,6 +60,7 @@ Vantage_Forms::init();
 Vantage_Iframe::init();
 Vantage_REST_Admin::init();
 Vantage_MCP::init();
+Vantage_Updater::init();
 
 if ( is_admin() ) {
 	require_once VANTAGE_DIR . 'admin/class-vantage-admin.php';
