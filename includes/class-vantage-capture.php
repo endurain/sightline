@@ -50,7 +50,7 @@ class Vantage_Capture {
 			// text, and logged-in pages aren't served from page caches.
 			wp_register_script( 'vantage-optout', false, array(), VANTAGE_VERSION, true );
 			wp_enqueue_script( 'vantage-optout' );
-			wp_add_inline_script( 'vantage-optout', "try{localStorage.setItem('vt_optout','1')}catch(e){document.cookie='vt_optout=1; path=/; max-age=31536000; SameSite=Lax'}" );
+			wp_add_inline_script( 'vantage-optout', "try{localStorage.setItem('vt_optout','1')}catch(e){document.cookie='vt_optout=1; path=/; max-age=31536000; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'')}" );
 			return;
 		}
 

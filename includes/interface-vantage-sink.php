@@ -21,7 +21,7 @@ interface Vantage_Sink {
 	 *
 	 * @param string $anon_id Opaque first-party visitor id.
 	 * @param array  $touches Array of sanitized touch arrays.
-	 * @return array { visitor_id:int, inserted:int }
+	 * @return array { visitor_id:int, inserted:int, new?:bool } "new": the visitor was created by this call (optional; if missing, the daily cap is counted as for a known visitor)
 	 */
 	public function record( $anon_id, array $touches );
 

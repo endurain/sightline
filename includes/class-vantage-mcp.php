@@ -14,8 +14,9 @@
  *   (or "X-Vantage-Key" where a server strips Authorization). Never in a URL.
  * - Read-only tools over the existing reports; aggregated attribution only.
  *   No emails, hashes, form contents, IPs, internal visitor ids or full URLs.
- * - HTTPS only (except local / development sites), 60 calls per key per
- *   minute, and a log of the last 200 calls (key, tool, arguments).
+ * - HTTPS only (except local / development sites), 60 messages per key per
+ *   minute (each message in a batch counts; at most 10 per batch), and a log
+ *   of the last 200 calls (key, tool, arguments).
  *
  * @package Vantage
  */
@@ -28,6 +29,7 @@ class Vantage_MCP {
 
 	const VERSIONS        = array( '2025-11-25', '2025-06-18', '2025-03-26' );
 	const RATE_PER_MINUTE = 60;
+	const MAX_BATCH       = 10; // messages per request; each counts toward the rate limit (#75)
 	const LOG_OPTION      = 'vantage_mcp_log';
 	const LOG_SIZE        = 200;
 
@@ -87,23 +89,28 @@ class Vantage_MCP {
 			return $r;
 		}
 
+		$body = json_decode( (string) $request->get_body(), true );
+		// A batch (protocol 2025-03-26) is a JSON array of messages. Each message
+		// counts toward the rate limit, so a batch can't get round it (#75).
+		$is_batch = is_array( $body ) && count( $body ) > 0 && array_keys( $body ) === range( 0, count( $body ) - 1 );
+		$cost     = $is_batch ? min( count( $body ), self::MAX_BATCH + 1 ) : 1;
+
 		$rl = 'vt_mcp_rl_' . $key['id'];
 		$n  = (int) get_transient( $rl );
-		if ( $n >= self::RATE_PER_MINUTE ) {
+		if ( $n + $cost > self::RATE_PER_MINUTE ) {
 			$r = self::http_error( 429, 'Too many requests for this key; try again in a minute.' );
 			$r->header( 'Retry-After', '60' );
 			return $r;
 		}
-		set_transient( $rl, $n + 1, MINUTE_IN_SECONDS );
+		set_transient( $rl, $n + $cost, MINUTE_IN_SECONDS );
 		Vantage_API_Keys::touch( $key['id'] );
 
-		$body = json_decode( (string) $request->get_body(), true );
 		if ( ! is_array( $body ) ) {
 			return self::json( self::rpc_error( null, -32700, 'Parse error: body must be JSON-RPC.' ), 400 );
 		}
-
-		// A batch (protocol 2025-03-26) is a JSON array of messages.
-		$is_batch = array_keys( $body ) === range( 0, count( $body ) - 1 ) && count( $body ) > 0;
+		if ( $is_batch && count( $body ) > self::MAX_BATCH ) {
+			return self::json( self::rpc_error( null, -32600, 'Batch too large: at most ' . self::MAX_BATCH . ' messages per request.' ), 400 );
+		}
 		$messages = $is_batch ? $body : array( $body );
 		$replies  = array();
 		foreach ( $messages as $msg ) {

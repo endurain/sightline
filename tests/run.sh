@@ -9,7 +9,7 @@ status=0
 for t in php/*-test.php; do
   echo "== $t"; phpx "$t" || status=1
 done
-for t in browser/*.js mcp/*.js; do
+for t in unit/*.js browser/*.js mcp/*.js; do
   [ "$t" = browser/lib.js ] && continue
   echo "== $t"; node "$t" || status=1
 done

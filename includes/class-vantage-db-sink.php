@@ -19,7 +19,7 @@ class Vantage_DB_Sink implements Vantage_Sink, Vantage_Cookieless_Sink {
 	 *
 	 * @param string $anon_id Opaque visitor id.
 	 * @param array  $touches Sanitized touch arrays.
-	 * @return array { visitor_id:int, inserted:int }
+	 * @return array { visitor_id:int, inserted:int, new:bool (visitor created now) }
 	 */
 	public function record( $anon_id, array $touches ) {
 		global $wpdb;
@@ -33,6 +33,7 @@ class Vantage_DB_Sink implements Vantage_Sink, Vantage_Cookieless_Sink {
 			$wpdb->prepare( "SELECT id FROM `$visitors` WHERE anon_id = %s", $anon_id ) // phpcs:ignore WordPress.DB
 		);
 
+		$new = ! $visitor_id;
 		if ( $visitor_id ) {
 			$wpdb->update( $visitors, array( 'last_seen' => $now ), array( 'id' => $visitor_id ) );
 		} else {
@@ -94,6 +95,7 @@ class Vantage_DB_Sink implements Vantage_Sink, Vantage_Cookieless_Sink {
 		return array(
 			'visitor_id' => $visitor_id,
 			'inserted'   => $inserted,
+			'new'        => $new,
 		);
 	}
 

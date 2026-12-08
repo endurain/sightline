@@ -33,7 +33,7 @@ GitHub Actions does all of this on a throwaway site for every pull request:
 
     sh tests/run.sh
 
-Runs `php/*-test.php`, then `browser/*.js`, then deletes the test traffic. Every
+Runs `php/*-test.php`, then `unit/*.js`, `browser/*.js` and `mcp/*.js`, then deletes the test traffic. Every
 check prints PASS/FAIL; the exit status is non-zero if any failed. Single files
 can be run directly, e.g. `node tests/browser/forms-conversions.js ninja`.
 
@@ -42,6 +42,8 @@ can be run directly, e.g. `node tests/browser/forms-conversions.js ninja`.
 | `php/bots-test.php` | 27 real and in-app browsers pass the bot filter; known crawlers, AI fetchers, tools and HTTP libraries don't; the maintained list is in use; speed |
 | `php/ingest-test.php` | /collect 64 KB body cap; form submissions need a UUID v4 visitor id; staff get no capture (admins, the `vantage_exclude_user` filter) while subscribers do |
 | `php/channels-test.php` | Channel rules: AI chats as medium "ai" by referrer, Android app and utm_source (#69), Gemini not Google search (#70), owner-set medium kept, look-alike hosts, the earlier search / email / social / click-id / direct rules, visits report |
+| `php/security-test.php` | Security review fixes (#72, #74): no visitor id in /collect responses; no daily-cap rows for new or made-up ids, cap still holds; IPv6 rate limit by /64 |
+| `unit/capture-cookie.js` | capture.js cookies get Secure on https pages (#73): runs capture.js in Node on a stand-in page, no browser or site needed |
 | `php/updater-test.php` | Signed updates from GitHub releases (#71), mocked HTTP: offered through the real WordPress update check only when signed by our key for that version; refused: unsigned, other key, broken or re-tagged signature, .sig elsewhere, changed download, package from elsewhere; GitHub errors retried hourly; no site address sent; the key tool |
 | `php/pages-report-test.php` | Top converting pages (#68): ranking, page folding (query, trailing slash, home, other host, no page), people across devices, forms, top channel, filters, range, REST admin-only |
 | `php/privacy-test.php` | No personal data stored (#32): URL/value rules incl. tricky inputs, /collect and form paths, background scrub of old rows |
