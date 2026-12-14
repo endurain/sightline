@@ -239,7 +239,9 @@ combine both, for example into cost per lead.
 What it can't see: emails, names, form contents, or anything else that identifies a
 person; it gets the same aggregated numbers as the dashboard. It can't change
 anything. Every request is listed under **Recent assistant requests**, and revoking
-a key cuts that assistant off immediately. Your site must use HTTPS.
+a key cuts that assistant off immediately. Your site must use HTTPS. Each key can
+make 60 requests a minute (a batch of several requests counts each one, and holds
+at most 10), so a busy or runaway assistant can't slow your site down.
 
 Chat apps that add connectors by signing in through a web page (rather than with a
 key) aren't supported yet.
