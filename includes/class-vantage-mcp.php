@@ -12,8 +12,11 @@
  * Rules (see docs/BUILD_LOG.md "AI assistant endpoint"):
  * - Auth: an API key from Vantage > Settings, sent as "Authorization: Bearer"
  *   (or "X-Vantage-Key" where a server strips Authorization). Never in a URL.
- * - Read-only tools over the existing reports; aggregated attribution only.
- *   No emails, hashes, form contents, IPs, internal visitor ids or full URLs.
+ * - Read-only tools over the existing reports. Aggregates only, except
+ *   list_conversions (one row per conversion with its channel path), which a
+ *   key gets only when the site owner allows per-conversion paths for it
+ *   (#81). Never emails, hashes, form contents, IPs, internal visitor ids or
+ *   full URLs.
  * - HTTPS only (except local / development sites), 60 messages per key per
  *   minute (each message in a batch counts; at most 10 per batch), and a log
  *   of the last 200 calls (key, tool, arguments).
@@ -185,7 +188,7 @@ class Vantage_MCP {
 			case 'ping':
 				return self::rpc_result( $id, new stdClass() );
 			case 'tools/list':
-				return self::rpc_result( $id, array( 'tools' => self::tool_list() ) );
+				return self::rpc_result( $id, array( 'tools' => self::tool_list( $key ) ) );
 			case 'tools/call':
 				return self::call_tool( $id, $params, $key );
 			default:
@@ -232,12 +235,13 @@ class Vantage_MCP {
 			),
 			'list_conversions' => array(
 				'title'       => 'Conversions with their paths',
-				'description' => 'Each conversion in range, newest first, with every touch that led to it (channel, campaign, time), touch count and days to convert. Paged.',
+				'description' => 'Each conversion in range, newest first, with every touch that led to it (channel, campaign, time), touch count and days to convert. Paged. Only offered to keys the site owner allowed per-conversion paths for.',
 				'props'       => $common + array(
 					'page'     => array( 'type' => 'integer', 'minimum' => 1 ),
 					'per_page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Default 20.' ),
 				),
 				'run'         => array( __CLASS__, 'conversions' ),
+				'rows'        => true, // Per-conversion data: only for keys allowed it.
 			),
 			'get_paths'      => array(
 				'title'       => 'Path flows (Sankey data)',
@@ -283,10 +287,29 @@ class Vantage_MCP {
 		);
 	}
 
-	/** @return array[] MCP tool list. */
-	private static function tool_list() {
+	/**
+	 * Tools this key may use: per-conversion tools only when allowed for it.
+	 *
+	 * @param array $key Key record.
+	 * @return array[]
+	 */
+	private static function tools_for( array $key ) {
+		$allow = Vantage_API_Keys::allows_rows( $key );
+		return array_filter(
+			self::tools(),
+			function ( $t ) use ( $allow ) {
+				return $allow || empty( $t['rows'] );
+			}
+		);
+	}
+
+	/**
+	 * @param array $key Key record.
+	 * @return array[] MCP tool list.
+	 */
+	private static function tool_list( array $key ) {
 		$out = array();
-		foreach ( self::tools() as $name => $t ) {
+		foreach ( self::tools_for( $key ) as $name => $t ) {
 			$out[] = array(
 				'name'        => $name,
 				'title'       => $t['title'],
@@ -309,8 +332,13 @@ class Vantage_MCP {
 	 * @return array
 	 */
 	private static function call_tool( $id, array $params, array $key ) {
-		$tools = self::tools();
+		$all   = self::tools();
+		$tools = self::tools_for( $key );
 		$name  = isset( $params['name'] ) ? (string) $params['name'] : '';
+		if ( isset( $all[ $name ] ) && ! isset( $tools[ $name ] ) ) {
+			// Known, but this key isn't allowed it: say how to turn it on.
+			return self::tool_error( $id, $name . ' returns one row per conversion, which is off for this key. A site admin can allow per-conversion paths for the key in Vantage > Settings > AI assistant access. Every other tool works without it.' );
+		}
 		if ( ! isset( $tools[ $name ] ) ) {
 			return self::rpc_error( $id, -32602, 'Unknown tool: ' . $name );
 		}

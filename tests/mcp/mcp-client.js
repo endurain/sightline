@@ -1,7 +1,8 @@
 // The AI assistant endpoint, tested with the official MCP TypeScript SDK client:
 // the same code path real assistants use. Covers the protocol (initialize, tool
 // list, calls), auth (missing / wrong / revoked key), input errors, privacy of
-// the output, the call log, GET, and the per-key rate limit.
+// the output, the call log, GET, the per-key rate limit, and per-conversion
+// paths only for keys allowed them (#81).
 // Usage: node tests/mcp/mcp-client.js
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
@@ -17,7 +18,8 @@ async function connect(key) {
 }
 
 (async () => {
-  const made = JSON.parse(php('api-key', ['create', 'mcp test ' + Date.now()]));
+  const made = JSON.parse(php('api-key', ['create', 'mcp test ' + Date.now(), 'rows']));
+  const plain = JSON.parse(php('api-key', ['create', 'mcp no rows test']));
   const spare = JSON.parse(php('api-key', ['create', 'mcp rate test']));
   const batchKey = JSON.parse(php('api-key', ['create', 'mcp batch test']));
   try {
@@ -48,6 +50,21 @@ async function connect(key) {
     const rows = conv.structuredContent.rows;
     check('list_conversions: capped at 50 per page', rows.length === 50, String(rows.length));
     check('list_conversions: no visitor id, page as path', rows.every(r => !('visitor_id' in r) && !('page_url' in r) && (r.page_path === null || r.page_path.startsWith('/'))));
+
+    /* Per-conversion paths are off unless allowed for the key (#81) */
+    const plainClient = await connect(plain.key);
+    const plainNames = (await plainClient.listTools()).tools.map(t => t.name).sort();
+    check('key without per-conversion paths: 9 tools, no list_conversions', plainNames.length === 9 && !plainNames.includes('list_conversions'), plainNames.join(','));
+    const refused = await plainClient.callTool({ name: 'list_conversions', arguments: {} });
+    check('key without per-conversion paths: list_conversions refused, says how to allow it', refused.isError === true && !refused.structuredContent && /off for this key/.test(refused.content[0].text) && /Settings/.test(refused.content[0].text), JSON.stringify(refused).slice(0, 200));
+    const plainSum = await plainClient.callTool({ name: 'get_summary', arguments: {} });
+    check('key without per-conversion paths: summaries still work', !plainSum.isError && plainSum.structuredContent.conversions > 0);
+    await plainClient.close();
+    php('api-key', ['rows', plain.id, 'on']);
+    const allowedClient = await connect(plain.key);
+    const allowedConv = await allowedClient.callTool({ name: 'list_conversions', arguments: { per_page: 1 } });
+    check('allowing per-conversion paths later: list_conversions works', !allowedConv.isError && allowedConv.structuredContent.rows.length === 1);
+    await allowedClient.close();
 
     const tp = await client.callTool({ name: 'get_top_pages', arguments: {} });
     const tpRows = (tp.structuredContent && tp.structuredContent.rows) || [];
@@ -138,6 +155,7 @@ async function connect(key) {
     check('... while 9 more still fit', r.status === 200, String(r.status));
   } finally {
     php('api-key', ['revoke', made.id]);
+    php('api-key', ['revoke', plain.id]);
     php('api-key', ['revoke', spare.id]);
     php('api-key', ['revoke', batchKey.id]);
   }

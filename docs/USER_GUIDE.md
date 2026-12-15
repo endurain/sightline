@@ -236,9 +236,18 @@ combine both, for example into cost per lead.
    traffic and drop-off, and the top converting pages, for any date range, campaign
    or channel.
 
-What it can't see: emails, names, form contents, or anything else that identifies a
-person; it gets the same aggregated numbers as the dashboard. It can't change
-anything. Every request is listed under **Recent assistant requests**, and revoking
+By default a key gets summaries only: totals and counts, nothing about one visitor.
+**Per-conversion paths** are off unless you allow them for the key (tick the box when
+creating it, or **Allow** in the key list). With them, the assistant can also list
+each conversion with the channels that led to it, the times, the form and the page,
+which is what it needs for questions like "what did last week's demo requests have
+in common?". Those rows have no name, email or id, but someone with your CRM could
+match one to a lead by its time, so they are personal data, and they go to the
+assistant's provider. Allow them only for assistants you'd trust with that, and say
+so in your privacy policy if you do.
+
+What it never sees: emails, names, form contents, IP addresses or internal ids. It
+can't change anything. Every request is listed under **Recent assistant requests**, and revoking
 a key cuts that assistant off immediately. Your site must use HTTPS. Each key can
 make 60 requests a minute (a batch of several requests counts each one, and holds
 at most 10), so a busy or runaway assistant can't slow your site down.
