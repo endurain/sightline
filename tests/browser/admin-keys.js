@@ -53,10 +53,14 @@ const { SITE, sleep, check, done, launch, newVisitor, php } = require('./lib');
     await toggle();
     check('Turn off: off again and refused', /^Off Allow$/.test(await rowsCell(name)) && (await callConv()).result.isError === true);
 
-    page.on('dialog', d => d.accept());
+    let confirmed = false;
+    page.on('dialog', d => { confirmed = true; d.accept(); });
+    await page.goto(SITE + '/wp-admin/admin.php?page=vantage-settings', { waitUntil: 'load' });
     const row = await page.evaluateHandle(n => [...document.querySelectorAll('#vantage-keys tbody tr')].find(t => t.textContent.includes(n)), name);
-    const btn = await row.$('form input[value=vantage_revoke_key] ~ button');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), btn.click()]);
+    // requestSubmit runs the form's confirm() like a click does, without
+    // depending on where the button sits in a narrow window.
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), row.$eval('form input[value=vantage_revoke_key]', i => i.form.requestSubmit())]);
+    check('revoke asks for confirmation', confirmed);
     const gone = await page.evaluate(n => ![...document.querySelectorAll('#vantage-keys tbody tr')].some(t => t.textContent.includes(n)), name);
     check('revoke removes it from the list', gone);
     const r2 = await fetch(SITE + '/wp-json/vantage/v1/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
