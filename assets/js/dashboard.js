@@ -56,9 +56,15 @@
 
 	var NUM = new Intl.NumberFormat();
 	function fmtInt(n) { return NUM.format(Math.round(n || 0)); }
-	function fmtPct(r, d) { return ((r || 0) * 100).toFixed(d === undefined ? 1 : d) + '%'; }
+	/* A share above zero that would round to "0%" reads "<1%" (or "<0.1%"). */
+	function fmtPct(r, d) {
+		d = d === undefined ? 1 : d;
+		var v = (r || 0) * 100, floor = Math.pow(10, -d);
+		return v > 0 && v < floor / 2 ? '<' + floor.toFixed(d) + '%' : v.toFixed(d) + '%';
+	}
 	function fmtDec(n, d) { return (n === null || n === undefined) ? 'n/a' : Number(n).toFixed(d); }
-	function fmtCredit(n) { return Math.abs(n - Math.round(n)) < 0.005 ? fmtInt(n) : Number(n).toFixed(1); }
+	/* Credit always has one decimal so a column lines up ("54.0" next to "54.7"). */
+	function fmtCredit(n) { return Number(n || 0).toFixed(1); }
 	function plural(n, one, many) { return fmtInt(n) + ' ' + (Math.round(n) === 1 ? one : many); }
 	function ordinal(n) {
 		var s = ['th', 'st', 'nd', 'rd'], v = n % 100;
