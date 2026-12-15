@@ -28,6 +28,7 @@ class Vantage_Admin {
 		add_action( 'admin_post_vantage_save_fields', array( __CLASS__, 'handle_save_fields' ) );
 		add_action( 'admin_post_vantage_create_key', array( __CLASS__, 'handle_create_key' ) );
 		add_action( 'admin_post_vantage_revoke_key', array( __CLASS__, 'handle_revoke_key' ) );
+		add_action( 'admin_post_vantage_key_rows', array( __CLASS__, 'handle_key_rows' ) );
 		add_action( 'admin_post_vantage_save_privacy', array( __CLASS__, 'handle_save_privacy' ) );
 		add_action( 'admin_post_vantage_pepper', array( __CLASS__, 'handle_pepper' ) );
 	}
@@ -436,8 +437,16 @@ class Vantage_Admin {
 		<p style="max-width:640px">
 			Let an AI assistant (Claude, ChatGPT, Cursor, or an automation tool) answer
 			questions about your attribution without logging in here. It connects to the
-			endpoint below with an API key. Assistants get read-only, aggregated reports:
-			never emails, form contents or anything that identifies a person.
+			endpoint below with an API key. Assistants get read-only summaries: credit per
+			channel, path flows, traffic, drop-off and top pages. Never emails, names,
+			form contents or internal ids.
+		</p>
+		<p style="max-width:640px">
+			<strong>Per-conversion paths</strong> are off unless you allow them for a key. With
+			them, the assistant can list each conversion with the channels that led to it, the
+			times, the form and the page. There's no name or email in it, but someone with
+			your CRM could match a row to a lead by its time, so it is personal data that goes
+			to the assistant's provider. Allow it only for assistants you'd trust with that.
 		</p>
 		<p><strong>Endpoint (MCP):</strong> <code><?php echo esc_html( Vantage_MCP::url() ); ?></code></p>
 		<?php if ( ! $https ) : ?>
@@ -456,8 +465,8 @@ class Vantage_Admin {
 		<?php endif; ?>
 
 		<?php if ( $keys ) : ?>
-			<table class="widefat striped" style="max-width:760px">
-				<thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+			<table class="widefat striped" id="vantage-keys" style="max-width:860px">
+				<thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th>Per-conversion paths</th><th></th></tr></thead>
 				<tbody>
 				<?php foreach ( $keys as $k ) : ?>
 					<tr>
@@ -465,6 +474,17 @@ class Vantage_Admin {
 						<td><code><?php echo esc_html( $k['prefix'] ); ?>&hellip;</code></td>
 						<td><?php echo esc_html( wp_date( get_option( 'date_format' ), strtotime( $k['created'] ) ) ); ?></td>
 						<td><?php echo esc_html( $k['last_used'] ? human_time_diff( strtotime( $k['last_used'] ) ) . ' ago' : 'Never' ); ?></td>
+						<td class="vt-key-rows">
+							<?php $rows_on = Vantage_API_Keys::allows_rows( $k ); ?>
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+								<input type="hidden" name="action" value="vantage_key_rows">
+								<input type="hidden" name="key_id" value="<?php echo esc_attr( $k['id'] ); ?>">
+								<input type="hidden" name="rows" value="<?php echo $rows_on ? '0' : '1'; ?>">
+								<?php wp_nonce_field( 'vantage_key_rows' ); ?>
+								<?php echo $rows_on ? '<strong>Allowed</strong>' : 'Off'; ?>
+								<button class="button button-small"><?php echo $rows_on ? 'Turn off' : 'Allow'; ?></button>
+							</form>
+						</td>
 						<td>
 							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" onsubmit="return confirm('Revoke this key? Assistants using it lose access.');">
 								<input type="hidden" name="action" value="vantage_revoke_key">
@@ -484,6 +504,7 @@ class Vantage_Admin {
 			<?php wp_nonce_field( 'vantage_create_key' ); ?>
 			<label for="vantage_key_name">New key for</label>
 			<input type="text" id="vantage_key_name" name="key_name" placeholder="e.g. Claude desktop (Pat)" maxlength="80" required>
+			<label style="margin:0 8px"><input type="checkbox" id="vantage_key_rows" name="key_rows" value="1"> Allow per-conversion paths</label>
 			<button class="button">Create key</button>
 		</form>
 
@@ -512,7 +533,7 @@ class Vantage_Admin {
 		}
 		check_admin_referer( 'vantage_create_key' );
 		$name = isset( $_POST['key_name'] ) ? sanitize_text_field( wp_unslash( $_POST['key_name'] ) ) : '';
-		$made = Vantage_API_Keys::create( $name );
+		$made = Vantage_API_Keys::create( $name, ! empty( $_POST['key_rows'] ) );
 		// Shown once on the next page load; never put in a URL.
 		set_transient( 'vantage_new_key_' . get_current_user_id(), $made['key'], 5 * MINUTE_IN_SECONDS );
 		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings#vantage-ai' ) );
@@ -527,6 +548,17 @@ class Vantage_Admin {
 		$id = isset( $_POST['key_id'] ) ? sanitize_key( wp_unslash( $_POST['key_id'] ) ) : '';
 		Vantage_API_Keys::revoke( $id );
 		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings&key_revoked=1#vantage-ai' ) );
+		exit;
+	}
+
+	public static function handle_key_rows() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Insufficient permissions.' );
+		}
+		check_admin_referer( 'vantage_key_rows' );
+		$id = isset( $_POST['key_id'] ) ? sanitize_key( wp_unslash( $_POST['key_id'] ) ) : '';
+		Vantage_API_Keys::set_rows( $id, ! empty( $_POST['rows'] ) );
+		wp_safe_redirect( admin_url( 'admin.php?page=vantage-settings#vantage-ai' ) );
 		exit;
 	}
 

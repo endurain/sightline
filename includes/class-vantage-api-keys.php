@@ -7,6 +7,10 @@
  *   prefix so people can tell keys apart in the list.
  * - One key per assistant or person, each revocable on its own.
  * - Keys are used only to authenticate; they are never used to sign anything.
+ * - Per-conversion paths (list_conversions) are off unless allowed for the
+ *   key ('rows'): the other tools return aggregates only, and a row per
+ *   conversion is pseudonymous personal data leaving the site for the
+ *   assistant's provider, so the site owner opts in per key (#81).
  *
  * @package Vantage
  */
@@ -23,7 +27,7 @@ class Vantage_API_Keys {
 	/**
 	 * All keys (without secrets), newest first.
 	 *
-	 * @return array[] Each: id, name, prefix, hash, created, created_by, last_used.
+	 * @return array[] Each: id, name, prefix, hash, created, created_by, last_used, rows.
 	 */
 	public static function all() {
 		$keys = get_option( self::OPTION, array() );
@@ -41,9 +45,10 @@ class Vantage_API_Keys {
 	 * Create a key. Returns the plaintext key: the only time it exists.
 	 *
 	 * @param string $name Label, e.g. "Claude desktop (Pat)".
+	 * @param bool   $rows Allow per-conversion paths (list_conversions).
 	 * @return array{id:string,key:string}
 	 */
-	public static function create( $name ) {
+	public static function create( $name, $rows = false ) {
 		$name = substr( sanitize_text_field( (string) $name ), 0, 80 );
 		if ( '' === $name ) {
 			$name = 'Unnamed key';
@@ -61,6 +66,7 @@ class Vantage_API_Keys {
 				'created'    => gmdate( 'c' ),
 				'created_by' => get_current_user_id(),
 				'last_used'  => null,
+				'rows'       => (bool) $rows,
 			)
 		);
 		self::save( $keys );
@@ -84,6 +90,40 @@ class Vantage_API_Keys {
 		}
 		self::save( $left );
 		return true;
+	}
+
+	/**
+	 * Allow or stop per-conversion paths for a key.
+	 *
+	 * @param string $id   Key id.
+	 * @param bool   $rows Allowed?
+	 * @return bool True if the key was found.
+	 */
+	public static function set_rows( $id, $rows ) {
+		$keys  = self::all();
+		$found = false;
+		foreach ( $keys as &$k ) {
+			if ( $k['id'] === (string) $id ) {
+				$k['rows'] = (bool) $rows;
+				$found     = true;
+			}
+		}
+		unset( $k );
+		if ( $found ) {
+			self::save( $keys );
+		}
+		return $found;
+	}
+
+	/**
+	 * May this key read per-conversion paths? Keys made before this setting have no
+	 * flag and count as not allowed.
+	 *
+	 * @param array $key Key record.
+	 * @return bool
+	 */
+	public static function allows_rows( array $key ) {
+		return ! empty( $key['rows'] );
 	}
 
 	/**

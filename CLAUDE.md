@@ -63,8 +63,11 @@ numbers appear in BUILD_LOG as "R#" or "register #".
   iframe form URLs), per the setting.
 - **Email is never stored**, only `HMAC-SHA256(pepper, email)`. Say
   "pseudonymous", never "anonymous".
-- **AI endpoint (`Vantage_MCP`) is read-only and aggregate-only.** New tools wrap
-  reports; never add raw rows, URLs with queries, ids or anything per-person.
+- **AI endpoint (`Vantage_MCP`) is read-only, and aggregate-only by default.** New
+  tools wrap reports. The one per-conversion tool (`list_conversions`) is marked
+  `'rows' => true` and only offered to keys the site owner allowed it for (#81);
+  any new per-person tool must be marked the same. Never URLs with queries, ids,
+  emails or hashes, even then.
 - **Never overwrite, never ask customers to rename.** Fill only empty fields and
   add only URL parameters that aren't there; adapt to the customer's field names
   (`Vantage_Fields`), never the other way round.
